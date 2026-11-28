@@ -26,12 +26,12 @@ public class EquipmentManagementSearchItemController {
 	private final EquipmentManagementSearchItemService service;
 
 	/**
-	 * 「備品一覧を見る」（EQUIPMENT_VIEW）を持つ人が呼べる。
+	 * ログインしていれば、社員全員が呼べる（権限項目は要らない。2026-11-28 に人が決めた。詳細設計 C-01 の10章）。
 	 * status・loanStatus・confirm は決まった値（大文字）でなければ、Spring が 400 にする（6章）。
 	 * アドレスの後ろの値を RestInDto にまとめて確かめ、ServiceInDto に写して Service に渡す。
 	 */
 	@GetMapping("/api/equipment")
-	@PreAuthorize("hasAuthority('EQUIPMENT_VIEW')")
+	@PreAuthorize("isAuthenticated()")
 	public ApiResponse<EquipmentManagementSearchItemRestOutDto> search(
 			@RequestParam(required = false) String keyword,
 			@RequestParam(required = false) Long categoryId,

@@ -83,11 +83,15 @@ class EquipmentManagementSearchItemApiTest {
 	}
 
 	@Test
-	@DisplayName("EQUIPMENT_VIEW がない（一般社員）：403「この操作を行う権限がありません。」")
-	void forbidden() throws Exception {
+	@DisplayName("EQUIPMENT_VIEW がない（一般社員）でも、ログインしていれば 200（権限項目は要らない。借用者の氏名も返す）")
+	void loggedInWithoutEquipmentView() throws Exception {
+		long lent = equipment("A001", PC, "MANAGED", today, "Lenovo", "ThinkPad X1", null);
+		loan(lent, user("山田太郎"), null, null);
 		search(IPPAN, get("/api/equipment"))
-				.andExpect(status().isForbidden())
-				.andExpect(jsonPath("$.message").value("この操作を行う権限がありません。"));
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items", hasSize(1)))
+				.andExpect(jsonPath("$.data.items[0].managementNo").value("A001"))
+				.andExpect(jsonPath("$.data.items[0].borrowerName").value("山田太郎"));
 	}
 
 	@Test
