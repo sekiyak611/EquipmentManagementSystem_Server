@@ -1,5 +1,6 @@
 package jp.co.highjunk.equipment.api.equipment.management.search.item;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
@@ -92,6 +93,60 @@ class EquipmentManagementSearchItemApiTest {
 				.andExpect(jsonPath("$.data.items", hasSize(1)))
 				.andExpect(jsonPath("$.data.items[0].managementNo").value("A001"))
 				.andExpect(jsonPath("$.data.items[0].borrowerName").value("山田太郎"));
+	}
+
+	@Test
+	@DisplayName("ログインしていない：401「ログインしてください。」。data・errors は null（C-01 の9章 No.3）")
+	void notLoggedInMessage() throws Exception {
+		mockMvc.perform(get("/api/equipment"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.status").value(401))
+				.andExpect(jsonPath("$.message").value("ログインしてください。"))
+				.andExpect(jsonPath("$.data").value(nullValue()))
+				.andExpect(jsonPath("$.errors").value(nullValue()));
+	}
+
+	@Test
+	@DisplayName("権限項目が1つもない権限の人でも、ログインしていれば 200（403 にならない。C-01 の10章・12章 No.8）")
+	void roleWithoutAnyPermission() throws Exception {
+		jdbc.update("INSERT INTO roles (name, is_default, created_at, updated_at) VALUES ('空の権限', FALSE, NOW(), NOW())");
+		long roleId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+		jdbc.update("INSERT INTO users (name, email, password_hash, role_id, created_at, updated_at)"
+				+ " VALUES ('権限なし太郎', 'empty-role@example.com', 'x', ?, NOW(), NOW())", roleId);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM role_permissions WHERE role_id = ?", Integer.class, roleId))
+				.isZero();
+		long lent = equipment("A001", PC, "MANAGED", today, "Lenovo", "ThinkPad X1", null);
+		loan(lent, user("山田太郎"), null, null);
+		search("empty-role@example.com", get("/api/equipment"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items", hasSize(1)))
+				.andExpect(jsonPath("$.data.items[0].borrowerName").value("山田太郎"));
+	}
+
+	@Test
+	@DisplayName("一般社員が、借用者の氏名で探せる：keyword に氏名を入れると、その人が借りている備品が出る")
+	void ippanSearchesByBorrowerName() throws Exception {
+		long lent = equipment("A001", PC, "MANAGED", today, "Lenovo", "ThinkPad X1", null);
+		loan(lent, user("山田太郎"), null, null);
+		equipment("A002", PC, "MANAGED", today, "Dell", "XPS", null);
+		search(IPPAN, get("/api/equipment").param("keyword", "山田"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items", hasSize(1)))
+				.andExpect(jsonPath("$.data.items[0].managementNo").value("A001"))
+				.andExpect(jsonPath("$.data.items[0].borrowerName").value("山田太郎"));
+	}
+
+	@Test
+	@DisplayName("総務と一般社員で、同じ条件なら、同じ一覧が返る（権限で、見える備品・項目が変わらない）")
+	void sameResultForSoumuAndIppan() throws Exception {
+		long lent = equipment("A001", PC, "MANAGED", today, "Lenovo", "ThinkPad X1", null);
+		loan(lent, user("山田太郎"), null, null);
+		equipment("C001", MOUSE, "MISSING", null, null, null, null);
+		String soumu = search(SOUMU, get("/api/equipment")).andExpect(status().isOk()).andReturn().getResponse()
+				.getContentAsString();
+		String ippan = search(IPPAN, get("/api/equipment")).andExpect(status().isOk()).andReturn().getResponse()
+				.getContentAsString();
+		assertThat(ippan).isEqualTo(soumu);
 	}
 
 	@Test
