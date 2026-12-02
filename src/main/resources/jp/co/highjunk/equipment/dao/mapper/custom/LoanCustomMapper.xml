@@ -13,4 +13,15 @@
 		FOR UPDATE
 	</select>
 
+	<!-- C-02：備品1件の貸出履歴の最新 limit 件。取り消された履歴は出さない。索引 idx_loans_equipment_id_lent_on（equipment_id, lent_on）が効く -->
+	<select id="selectLatestByEquipmentId" resultType="jp.co.highjunk.equipment.dao.entity.Loan">
+		SELECT id, equipment_id, user_id, lent_on, due_on, returned_on, memo, active_equipment_id,
+		       deleted_at, version, created_at, created_by, updated_at, updated_by
+		FROM loans
+		WHERE equipment_id = #{equipmentId}
+		  AND deleted_at IS NULL
+		ORDER BY lent_on DESC, id DESC
+		LIMIT #{limit}
+	</select>
+
 </mapper>
