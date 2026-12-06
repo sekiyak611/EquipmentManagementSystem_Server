@@ -53,4 +53,34 @@
 		  AND password_hash = #{expectedHash}
 		  AND deleted_at IS NULL
 	</update>
+
+	<!-- G-01：探す条件（countBySearch と selectBySearch で同じ）。キーワードは小文字にそろえて比べる（データ設計 2章） -->
+	<sql id="searchWhere">
+		WHERE deleted_at IS NULL
+		<if test="roleId != null">
+		  AND role_id = #{roleId}
+		</if>
+		<if test="lockedOnly">
+		  AND locked_at IS NOT NULL
+		</if>
+		<if test="keywordPattern != null">
+		  AND (LOWER(name) LIKE #{keywordPattern} ESCAPE '!'
+		    OR LOWER(email) LIKE #{keywordPattern} ESCAPE '!')
+		</if>
+	</sql>
+
+	<select id="countBySearch" resultType="long">
+		SELECT COUNT(*)
+		FROM users
+		<include refid="searchWhere" />
+	</select>
+
+	<!-- 氏名の順は、テーブルの照合順序（utf8mb4_ja_0900_as_cs_ks）の順。同じ氏名のときは ID の順（G-01 の7章） -->
+	<select id="selectBySearch" resultType="jp.co.highjunk.equipment.dao.entity.User">
+		SELECT id, name, email, role_id, locked_at
+		FROM users
+		<include refid="searchWhere" />
+		ORDER BY name ASC, id ASC
+		LIMIT #{limit} OFFSET #{offset}
+	</select>
 </mapper>

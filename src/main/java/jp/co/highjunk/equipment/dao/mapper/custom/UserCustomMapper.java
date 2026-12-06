@@ -6,6 +6,9 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import jp.co.highjunk.equipment.dao.entity.User;
+import jp.co.highjunk.equipment.dao.entity.custom.UserSearchCondition;
+
 /**
  * users の、MyBatis Generator では作れない SQL（手で書く Mapper。CLAUDE.md 4.1・5章）。
  * SQL は src/main/resources/jp/co/highjunk/equipment/dao/mapper/custom/UserCustomMapper.xml に書く。
@@ -69,4 +72,16 @@ public interface UserCustomMapper {
 	int changePassword(@Param("id") long id, @Param("expectedHash") String expectedHash,
 			@Param("passwordHash") String passwordHash, @Param("sessionValidAfter") LocalDateTime sessionValidAfter,
 			@Param("now") LocalDateTime now);
+
+	/**
+	 * 条件に合う、削除されていないユーザの数（G-01 の7章）。
+	 * 氏名とメールアドレスの「どちらか」に、小文字にそろえて LIKE（ESCAPE '!' 付き）で当てる OR の条件は Example では書けないので、手で書く。
+	 */
+	long countBySearch(UserSearchCondition condition);
+
+	/**
+	 * 条件に合う、削除されていないユーザを、氏名の順（同じなら ID の順）で、limit 件まで読む（G-01 の7章）。
+	 * 読む列は id・name・email・role_id・locked_at だけ（パスワードのハッシュなどは読まない）。
+	 */
+	List<User> selectBySearch(UserSearchCondition condition);
 }
