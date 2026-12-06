@@ -55,7 +55,7 @@ paths:
 | `service.<頭>Service` | 業務の処理の interface（インターフェース＝メソッドの名前・受け取る値・返す値だけを決めた型） |
 | `service.<頭>ServiceImpl` | 業務の処理の中身 |
 | `controller.<頭>RestInDto` | 画面から受け取る値。形式のチェック（必須、文字数、形）をアノテーションで書く |
-| `service.<頭>ServiceInDto` | Service に渡す値。Controller が、RestInDto・パスの値・ログインしている人の ID から作る。DB との整合性（重複、存在するか、使われているか）と Enum のチェックを、自作のチェック用アノテーション（common.validation）で書く |
+| `service.<頭>ServiceInDto` | Service に渡す値。Controller が、RestInDto・パスの値・ログインしている人の ID から作る。`common.validation.BaseServiceInDto` を継承し、コンストラクタは手で書いて `super(loginUserId, warningConfirmed)` を呼ぶ（`@SuperBuilder` は使わない。2026-12-06 に決めた。すでにある ServiceInDto は、別の作業で直す）。DB との整合性（重複、存在するか、使われているか）と Enum のチェックを、自作のチェック用アノテーション（common.validation）で書く |
 | `model.<頭>RestOutDto` | 画面に返す値（この名前は、あとで変わるかもしれない。2026-11-15） |
 | `validator.<頭>ValidatorDto` | Validatorに渡す値。ServiceImplの値をセットする |
 | `validator.<頭>Validator` | 業務チェックをするためのクラス。 |
@@ -105,10 +105,12 @@ jp.co.highjunk.equipment
   - ServiceInDto：DB との整合性と Enum のチェック（例：同じ名前の種別がもうある、使われている種別は消せない、すでに貸し出されている、その人が操作してよい対象か）。自作のチェック用アノテーション（`ConstraintValidator`＝自作のチェックの中身を書くための Bean Validation の仕組み。Mapper を読める）で書き、common.validation に置く（4.1）。新しく足すときは、common の変更として2人で相談する（9章）。ServiceImpl の `@Transactional` の中で、Bean Validation で確かめる（確かめてから書き換えるまでを1つのまとまりにするため）。受け取った値だけで、DB と照らせば確かめられるもの（ある・重なる・version・使われている・Enum など）はここに書く。
   - ServiceInDto のチェックは、読むだけにする（Mapper の取得・数える処理だけを使う）。書き換えは ServiceImpl で行う。
   - Validator：業務チェックのうち、ServiceImpl が読んだ・計算した値が要るもの（例：貸出の期間の重なり、その人が借りている備品か。2026-11-15 に決めた）。`validator.<頭>Validator`（`@Component`）に書き、ServiceImpl が `validator.<頭>ValidatorDto` に値を入れて、`@Transactional` の中で、書き換えの前に呼ぶ。守れなければ、その場で common.error の例外（NotFoundException・ConflictException・BusinessRuleException・FieldErrorException など）を投げる。読むだけ（Mapper の取得・数える処理だけ）で、書き換えない。Controller からは呼ばない。業務チェックがない API では作らない。
+  - Validator のメソッドは、エラー用の `validateError`（守れなければ、上の例外を投げる）と、警告用の `validateWarning`（警告のコードを集めて、1つ以上あれば、まとめて1つの `common.error.WarningException` を投げる。`warningConfirmed` が true なら、何もせずに戻る）に分ける。必要なメソッドだけを作る。ServiceImpl は、`ServiceInDtoChecker#check` → 値を読む → `validateError` → `validateWarning` → 書き換え、の順に呼ぶ（2026-12-06 に決めた。API設計 2.4.1。すでにある Validator の `validate` は、別の作業で `validateError` に直す）。
   - チェックのメッセージは、画面設計の文のまま。守れないときに返す状態コード（404・409・422 など）と文は、API設計とその API の詳細設計のとおり。ServiceInDto のチェックからの返し方は、次のとおり（2026-11-15 に決めた。お手本は api.equipment.category）。
     - ServiceImpl は、`@Transactional` のメソッドの中で、書き換えの前に `common.validation.ServiceInDtoChecker#check(ServiceInDto)` を呼ぶ。
     - 確かめる順番は、チェック用アノテーションの groups で決める：`ServiceCheckOrder.First`（対象があるか）→ `ServiceCheckOrder.Second`（対象の今の状態と合うか。version、使われているか など）→ groups なし（そのほか。重なり など）。ある段で守れないものがあれば、そこで止める。1つの段で2つ以上の種類が出たら、NotFound → Forbidden → Conflict → BusinessRule → 入力欄のエラーの順に、先のものを返す。
     - 返し方は、チェック用アノテーションの payload で決める：`ServiceErrorType.NotFound`（404。NotFoundException）、`ServiceErrorType.Forbidden`（403。ForbiddenException。ほかの人の貸出・備品は操作できない。文はアノテーションの message。2026-11-23 に足した）、`ServiceErrorType.Conflict`（409。ConflictException。文はアノテーションの message）、`ServiceErrorType.BusinessRule`（400。BusinessRuleException。errors なし）、payload なし（400。FieldErrorException。errors に入力欄ごとの文。並び順は ServiceInDto の項目の順）。
+    - エラー・警告の文は、`src/main/resources/errormessage.properties` に「コード = 文」の形で持ち（エラーは `E` ＋ 5桁、警告は `W` ＋ 5桁。メッセージ一覧 1.1）、チェック用アノテーションの `message()`・例外の message・`WarningException` には、コードを渡してよい。`GlobalExceptionHandler` が `ErrorMessages` で文にして返す（コードはレスポンスに出さない。文を直接渡している今のコードは、そのまま動く。2026-12-06 に決めた。詳細設計 common.md 3.21）。
     - クラスに付けるチェック（2つ以上の項目を見るもの。例：version が同じか、自分を除いて名前が重ならないか）は、アノテーションの中の Target という interface を ServiceInDto が実装して、値を渡す。入力欄のエラーにするときは、誤りを入力欄（項目の名前）に付ける。
 - DB の読み書きは、`dao.mapper` の Mapper で行う。取得の条件は、`dao.entity` の Example の Criteria で組み立てる（例：`example.createCriteria().andDeletedAtIsNull()`）。
 - MyBatis Generator が作ったファイル（`dao.mapper`・`dao.entity` と、その XML）は手で直さない。テーブルが変わったら作り直す。自動で作れない SQL（件数をまとめる SQL など）は、手で書く Mapper を `dao.mapper.custom` に置く（XML は `src/main/resources/jp/co/highjunk/equipment/dao/mapper/custom/`）。手で書く Mapper は、自動で作り直しても消えない。

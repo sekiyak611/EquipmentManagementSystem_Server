@@ -23,21 +23,42 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import lombok.RequiredArgsConstructor;
+
 /**
  * APIで起きたエラーを、docs/API設計.md 2.4 の形（status・message・data・errors）に変えて返す。
  * 各機能の controller・service では、ここを通すために ApiException の仲間を投げる。
  */
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
 	private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
 
-	/** 各機能が投げたエラー（決まりに合わない操作、見つからない、ぶつかった、CSVの行のエラーなど）。 */
+	private final ErrorMessages errorMessages;
+
+	/**
+	 * 各機能が投げたエラー（決まりに合わない操作、見つからない、ぶつかった、CSVの行のエラーなど）。
+	 * message と errors の message は、コード（E00022 など）なら文にする。文なら、そのまま返す（詳細設計 common.md 3.21）。
+	 */
 	@ExceptionHandler(ApiException.class)
 	public ResponseEntity<ApiResponse<Void>> handleApiException(ApiException ex) {
-		return respond(ex.getStatus(), ex.getMessage(), ex.getErrors());
+		List<ErrorItem> errors = ex.getErrors() == null ? null
+				: ex.getErrors().stream()
+						.map(e -> new ErrorItem(e.field(), e.row(), e.managementNo(), errorMessages.get(e.message())))
+						.toList();
+		return respond(ex.getStatus(), errorMessages.get(ex.getMessage()), errors);
+	}
+
+	/**
+	 * 警告（エラーではない。API設計 2.4.1）。削除などはまだしていないことを、200 と data の warning・messages で伝える。
+	 * 正常な動きなので、ログは出さない。
+	 */
+	@ExceptionHandler(WarningException.class)
+	public ResponseEntity<ApiResponse<WarningData>> handleWarning(WarningException ex) {
+		return ResponseEntity.ok(ApiResponse.ok(new WarningData(true, errorMessages.getAll(ex.getCodes()))));
 	}
 
 	/** 送られてきた値（JSON）の入力チェックの誤り。入力欄ごとのメッセージを errors に入れる。 */
