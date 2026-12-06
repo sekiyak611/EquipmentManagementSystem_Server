@@ -12,6 +12,10 @@ spring:
   jackson:
     # 日時を日本時間で返す（docs/API設計.md 2.1）
     time-zone: Asia/Tokyo
+  messages:
+    # エラー・警告の文（コード = 文）。読むのは common.error.ErrorMessages（詳細設計 common.md 3.21）
+    basename: errormessage
+    encoding: UTF-8
   datasource:
     hikari:
       # データベースにつながらないとき、5秒で諦める。
