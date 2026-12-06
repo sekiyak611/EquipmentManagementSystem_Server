@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import jp.co.highjunk.equipment.dao.entity.User;
+import jp.co.highjunk.equipment.dao.entity.custom.UserOption;
 import jp.co.highjunk.equipment.dao.entity.custom.UserSearchCondition;
 
 /**
@@ -84,4 +85,14 @@ public interface UserCustomMapper {
 	 * 読む列は id・name・email・role_id・locked_at だけ（パスワードのハッシュなどは読まない）。
 	 */
 	List<User> selectBySearch(UserSearchCondition condition);
+
+	/**
+	 * 借用者の候補を、氏名の順（同じなら ID の順）で、limit 件まで読む（G-07 の7章）。削除されていないユーザだけ。
+	 * 氏名とメールアドレスの「どちらか」に、小文字にそろえて LIKE（ESCAPE '!' 付き）で当てる OR の条件と LIMIT は Example では書けないので、手で書く。
+	 * 読む列は id・name・email だけ（パスワードのハッシュなどは読まない）。
+	 *
+	 * @param keywordPattern LIKE の形（%小文字のキーワード%。% _ ! には ! を付けたもの）。null なら keyword で絞らない
+	 * @param limit          読む最大の件数
+	 */
+	List<UserOption> selectOptionsByKeyword(@Param("keywordPattern") String keywordPattern, @Param("limit") int limit);
 }

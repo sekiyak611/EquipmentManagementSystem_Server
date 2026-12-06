@@ -83,4 +83,17 @@
 		ORDER BY name ASC, id ASC
 		LIMIT #{limit} OFFSET #{offset}
 	</select>
+
+	<!-- G-07：借用者の候補。keywordPattern が null なら、keyword で絞らない。氏名の順は、テーブルの照合順序（utf8mb4_ja_0900_as_cs_ks）の順。同じ氏名のときは ID の順（G-07 の7章） -->
+	<select id="selectOptionsByKeyword" resultType="jp.co.highjunk.equipment.dao.entity.custom.UserOption">
+		SELECT id, name, email
+		FROM users
+		WHERE deleted_at IS NULL
+		<if test="keywordPattern != null">
+		  AND (LOWER(name) LIKE #{keywordPattern} ESCAPE '!'
+		    OR LOWER(email) LIKE #{keywordPattern} ESCAPE '!')
+		</if>
+		ORDER BY name ASC, id ASC
+		LIMIT #{limit}
+	</select>
 </mapper>
