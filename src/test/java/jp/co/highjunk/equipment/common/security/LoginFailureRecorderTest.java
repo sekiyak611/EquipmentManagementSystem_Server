@@ -12,8 +12,7 @@ import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
 /**
  * LoginFailureRecorder（パスワードの間違いを数える）のテスト。
  * Criteria 移行（ZPOP-453）で、読み方を selectByPrimaryKey から UserCriteria#findById（削除済みを除く）に変えた。
- * 変えたあとの動き（詳細設計 criteria.md 9章 No.4）を確かめる。この変更は、人の確認がまだ（No.4 は「まだ」）。
- * 人が「削除済みも読む（IncludingDeleted を足す）」案を選んだら、削除済みの場合の期待値を、決まったとおりに直す。
+ * 変えたあとの動き（詳細設計 criteria.md 9章 No.4。人が決めた：2026-12-07）を確かめる。
  * 削除済みのユーザは、incrementFailedLoginCount が 0 を返した所で終わるので、findById の経路には届かない（設計どおり）。
  */
 @DisplayName("LoginFailureRecorder")
