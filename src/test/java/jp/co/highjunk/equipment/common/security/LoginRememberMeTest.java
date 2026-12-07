@@ -14,8 +14,7 @@ import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
  * LoginRememberMe#remember（この端末を「ログインしたまま」にする）のテスト。
  * Criteria 移行（ZPOP-453）で、読み方を selectByPrimaryKey（削除済みも読む）から UserCriteria#findById（削除済みを除く）に変えた。
  * 変えたあとの動き（削除済みのユーザには何もしない）を確かめる。ログインに成功したばかりの、削除されていないユーザにだけ呼ぶので、
- * 実際の動きは変わらない（criteria.md 9章 No.4）。ただし No.4 は人の確認がまだ。
- * 人が「削除済みも読む（IncludingDeleted を足す）」案を選んだら、この期待値は逆になる。
+ * 実際の動きは変わらない（criteria.md 9章 No.4。人が決めた：2026-12-07）。
  */
 @DisplayName("LoginRememberMe#remember")
 class LoginRememberMeTest extends CriteriaTestBase {
