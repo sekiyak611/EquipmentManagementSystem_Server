@@ -12,13 +12,11 @@ import org.springframework.stereotype.Component;
 import jp.co.highjunk.equipment.common.calendar.MonthlyConfirmationRule;
 import jp.co.highjunk.equipment.common.constant.EquipmentStatus;
 import jp.co.highjunk.equipment.common.constant.LoanStatus;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.Category;
-import jp.co.highjunk.equipment.dao.entity.CategoryExample;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -30,9 +28,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class EquipmentSummaryAssembler {
 
-	private final CategoryMapper categoryMapper;
+	private final CategoryCriteria categoryCriteria;
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	private final MonthlyConfirmationRule monthlyConfirmationRule;
 
@@ -62,9 +60,7 @@ public class EquipmentSummaryAssembler {
 
 	/** 種別の名前（備品が指していれば名前を出すため、削除済みの種別も読む。C-01 の7章） */
 	private Map<Long, String> categoryNames(Set<Long> categoryIds) {
-		CategoryExample example = new CategoryExample();
-		example.createCriteria().andIdIn(List.copyOf(categoryIds));
-		return categoryMapper.selectByExample(example).stream()
+		return categoryCriteria.listByIdsIncludingDeleted(categoryIds).stream()
 				.collect(Collectors.toMap(Category::getId, Category::getName));
 	}
 
@@ -73,8 +69,6 @@ public class EquipmentSummaryAssembler {
 		if (userIds.isEmpty()) {
 			return Map.of();
 		}
-		UserExample example = new UserExample();
-		example.createCriteria().andIdIn(List.copyOf(userIds));
-		return userMapper.selectByExample(example).stream().collect(Collectors.toMap(User::getId, User::getName));
+		return userCriteria.listByIdsIncludingDeleted(userIds).stream().collect(Collectors.toMap(User::getId, User::getName));
 	}
 }

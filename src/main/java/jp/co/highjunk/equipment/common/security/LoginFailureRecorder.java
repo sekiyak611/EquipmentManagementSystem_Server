@@ -13,10 +13,8 @@ import jp.co.highjunk.equipment.common.config.AppProperties;
 import jp.co.highjunk.equipment.common.constant.PasswordLinkPurpose;
 import jp.co.highjunk.equipment.common.passwordlink.IssuedPasswordLink;
 import jp.co.highjunk.equipment.common.passwordlink.PasswordLinkIssuer;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.UserCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -31,9 +29,7 @@ public class LoginFailureRecorder {
 
 	private static final Logger log = LoggerFactory.getLogger(LoginFailureRecorder.class);
 
-	private final UserMapper userMapper;
-
-	private final UserCustomMapper userCustomMapper;
+	private final UserCriteria userCriteria;
 
 	private final PasswordLinkIssuer passwordLinkIssuer;
 
@@ -49,21 +45,16 @@ public class LoginFailureRecorder {
 	@Transactional
 	public Optional<IssuedPasswordLink> recordPasswordFailure(long userId) {
 		LocalDateTime now = LocalDateTime.now(clock);
-		if (userCustomMapper.incrementFailedLoginCount(userId, now) == 0) {
+		if (userCriteria.incrementFailedLoginCount(userId, now) == 0) {
 			return Optional.empty();
 		}
-		User user = userMapper.selectByPrimaryKey(userId);
+		User user = userCriteria.findById(userId);
 		if (user == null || user.getFailedLoginCount() < appProperties.lockThreshold()) {
 			return Optional.empty();
 		}
 
 		// locked_at が空の行だけを書き換える。同時に何回も間違えられても、ロックする（=DMを送る）のは1回だけ
-		User locked = new User();
-		locked.setLockedAt(now);
-		locked.setUpdatedAt(now);
-		UserExample example = new UserExample();
-		example.createCriteria().andIdEqualTo(userId).andLockedAtIsNull();
-		if (userMapper.updateByExampleSelective(locked, example) == 0) {
+		if (userCriteria.lockAccount(userId, now) == 0) {
 			return Optional.empty();
 		}
 		log.warn("アカウントをロックしました（userId={}、失敗の回数={}）", userId, user.getFailedLoginCount());
@@ -73,11 +64,6 @@ public class LoginFailureRecorder {
 	/** ログインに成功したので、失敗の回数を0に戻す。 */
 	@Transactional
 	public void resetFailures(long userId) {
-		User reset = new User();
-		reset.setFailedLoginCount(0);
-		reset.setUpdatedAt(LocalDateTime.now(clock));
-		UserExample example = new UserExample();
-		example.createCriteria().andIdEqualTo(userId);
-		userMapper.updateByExampleSelective(reset, example);
+		userCriteria.resetFailedLoginCount(userId, LocalDateTime.now(clock));
 	}
 }

@@ -1,22 +1,28 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import jp.co.highjunk.equipment.common.constant.EquipmentStatus;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
 import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
+import jp.co.highjunk.equipment.dao.entity.custom.CategoryEquipmentCount;
+import jp.co.highjunk.equipment.dao.entity.custom.EquipmentSearchCondition;
 import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
 import jp.co.highjunk.equipment.dao.mapper.custom.EquipmentCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
- * equipment（備品）の DB の読み書き（詳細設計 common.md 3.22）。
+ * equipment（備品）の DB の読み書き（詳細設計 criteria.md 4.4、common.md 3.22）。
  * ServiceImpl・チェック用アノテーションなどは、Mapper・Example を直接使わず、このクラスを呼ぶ。
  * Example の Criteria（条件の組み立て）は、このクラスの中だけに書く。
  * deleted_at がある表なので、削除されていない行（deleted_at IS NULL）だけを対象にする。
- * @Transactional は付けない（呼ぶ側の ServiceImpl のまとまりの中で動く）。
+ * @Transactional は付けない（呼ぶ側の ServiceImpl のまとまりの中で動く）。業務の例外も投げない（0件・null を返す）。
+ * DuplicateKeyException などの DB の例外は、そのまま呼ぶ側へ通す。
  */
 @Component
 @RequiredArgsConstructor
@@ -49,6 +55,81 @@ public class EquipmentCriteria {
 		return equipmentMapper.countByExample(example) > 0;
 	}
 
+	/** 同じ管理番号の、削除されていない備品があるか（C-03）。 */
+	public boolean existsByManagementNo(String managementNo) {
+		EquipmentExample example = new EquipmentExample();
+		example.createCriteria().andManagementNoEqualTo(managementNo).andDeletedAtIsNull();
+		return equipmentMapper.countByExample(example) > 0;
+	}
+
+	/**
+	 * 備品を1行足す。version は入れず、テーブルの初期値（0）にする（null の列は入れない）。
+	 * 同じ管理番号があると、DuplicateKeyException をそのまま通す。
+	 *
+	 * @return 書き換えた件数（row に、作った id が入る）
+	 */
+	public int insert(Equipment row) {
+		return equipmentMapper.insertSelective(row);
+	}
+
+	/** その種別の、削除されていない備品の数（行は押さえない普通の読み方。K-03）。 */
+	public long countByCategoryId(long categoryId) {
+		EquipmentExample example = new EquipmentExample();
+		example.createCriteria().andCategoryIdEqualTo(categoryId).andDeletedAtIsNull();
+		return equipmentMapper.countByExample(example);
+	}
+
+	/** その種別の、削除されていない備品の数。数えた行を共有で押さえる（FOR SHARE。K-04）。 */
+	public long countByCategoryIdForShare(long categoryId) {
+		return equipmentCustomMapper.countByCategoryIdForShare(categoryId);
+	}
+
+	/** 種別ごとの、削除されていない備品の数（K-01。1回で全部の種別の分を読む）。 */
+	public List<CategoryEquipmentCount> countGroupByCategoryId() {
+		return equipmentCustomMapper.countGroupByCategoryId();
+	}
+
+	/** ID で、管理中（MANAGED）で削除されていない備品を、まとめて読む。ids が空なら、SQL を出さず空を返す。 */
+	public List<Equipment> listManagedByIds(Collection<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		EquipmentExample example = new EquipmentExample();
+		example.createCriteria().andIdIn(List.copyOf(ids)).andStatusEqualTo(EquipmentStatus.MANAGED.name())
+				.andDeletedAtIsNull();
+		return equipmentMapper.selectByExample(example);
+	}
+
+	/**
+	 * ID で、備品をまとめて押さえて読む（FOR UPDATE。主キー＝備品の ID の昇順）。
+	 * B-04 の、このまとまりの最初の読みにする（普通の SELECT を前に挟まない。障害 ZPOP-434）。
+	 */
+	public List<Equipment> listByIdsForUpdate(List<Long> ids) {
+		return equipmentCustomMapper.selectByIdsForUpdate(ids);
+	}
+
+	/**
+	 * 備品を「確認した」にする（last_confirmed_on・version・updated_at に now・updated_by を入れる）。
+	 *
+	 * @param version 新しい version（読んだ今の version に 1 を足した値。呼ぶ側が足して渡す）
+	 * @return 書き換えた件数
+	 */
+	public int markConfirmed(long id, LocalDate lastConfirmedOn, int version, Long updatedBy, LocalDateTime now) {
+		Equipment row = new Equipment();
+		row.setLastConfirmedOn(lastConfirmedOn);
+		row.setVersion(version);
+		row.setUpdatedAt(now);
+		row.setUpdatedBy(updatedBy);
+		EquipmentExample example = new EquipmentExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return equipmentMapper.updateByExampleSelective(row, example);
+	}
+
+	/** 備品をまとめて「確認した」にする（B-04。SQL の中で version を 1 増やす）。 */
+	public int markConfirmedByIds(List<Long> ids, LocalDate lastConfirmedOn, LocalDateTime now, long updatedBy) {
+		return equipmentCustomMapper.updateLastConfirmedOnByIds(ids, lastConfirmedOn, now, updatedBy);
+	}
+
 	/**
 	 * 備品を論理削除する（deleted_at・updated_at に now、updated_by、version を入れる）。
 	 *
@@ -64,5 +145,25 @@ public class EquipmentCriteria {
 		EquipmentExample example = new EquipmentExample();
 		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
 		return equipmentMapper.updateByExampleSelective(row, example);
+	}
+
+	/**
+	 * 条件に合う備品の数（C-01）。lentEquipmentIds が空（null ではない）なら、SQL を出さず 0 を返す。
+	 */
+	public long countBySearch(EquipmentSearchCondition condition) {
+		if (condition.getLentEquipmentIds() != null && condition.getLentEquipmentIds().isEmpty()) {
+			return 0;
+		}
+		return equipmentCustomMapper.countBySearch(condition);
+	}
+
+	/**
+	 * 条件に合う備品（C-01）。lentEquipmentIds が空（null ではない）なら、SQL を出さず空を返す。
+	 */
+	public List<Equipment> listBySearch(EquipmentSearchCondition condition) {
+		if (condition.getLentEquipmentIds() != null && condition.getLentEquipmentIds().isEmpty()) {
+			return List.of();
+		}
+		return equipmentCustomMapper.selectBySearch(condition);
 	}
 }

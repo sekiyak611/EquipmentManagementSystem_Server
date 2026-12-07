@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 import jp.co.highjunk.equipment.api.health.model.HealthRestOutDto;
 import jp.co.highjunk.equipment.common.constant.HealthState;
 import jp.co.highjunk.equipment.common.error.ServiceUnavailableException;
-import jp.co.highjunk.equipment.dao.mapper.custom.HealthCustomMapper;
+import jp.co.highjunk.equipment.dao.criteria.HealthCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -20,12 +20,12 @@ public class HealthServiceImpl implements HealthService {
 
 	private static final Logger log = LoggerFactory.getLogger(HealthServiceImpl.class);
 
-	private final HealthCustomMapper healthCustomMapper;
+	private final HealthCriteria healthCriteria;
 
 	@Override
 	public HealthRestOutDto check() {
 		try {
-			healthCustomMapper.selectOne();
+			healthCriteria.ping();
 			return new HealthRestOutDto(HealthState.UP);
 		} catch (DataAccessException e) {
 			// 詳しい中身はログにだけ残す（docs/API設計.md 7章）

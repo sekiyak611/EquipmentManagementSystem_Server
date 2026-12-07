@@ -2,8 +2,7 @@ package jp.co.highjunk.equipment.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -13,15 +12,13 @@ import lombok.RequiredArgsConstructor;
 public class EquipmentManagementNoNotDuplicatedCheck
 		implements ConstraintValidator<EquipmentManagementNoNotDuplicated, String> {
 
-	private final EquipmentMapper equipmentMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	@Override
 	public boolean isValid(String managementNo, ConstraintValidatorContext context) {
 		if (managementNo == null) {
 			return true;
 		}
-		EquipmentExample example = new EquipmentExample();
-		example.createCriteria().andManagementNoEqualTo(managementNo).andDeletedAtIsNull();
-		return equipmentMapper.countByExample(example) == 0;
+		return !equipmentCriteria.existsByManagementNo(managementNo);
 	}
 }

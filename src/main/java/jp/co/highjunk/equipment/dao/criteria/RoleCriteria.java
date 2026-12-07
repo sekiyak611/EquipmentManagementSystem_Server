@@ -1,0 +1,45 @@
+package jp.co.highjunk.equipment.dao.criteria;
+
+import java.util.Collection;
+import java.util.List;
+
+import org.springframework.stereotype.Component;
+
+import jp.co.highjunk.equipment.dao.entity.Role;
+import jp.co.highjunk.equipment.dao.entity.RoleExample;
+import jp.co.highjunk.equipment.dao.mapper.RoleMapper;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * roles（権限）の DB の読み書き（詳細設計 criteria.md 4.6、common.md 3.22）。
+ * deleted_at がある表。名前に IncludingDeleted があるものは、削除済みの行も読む（今のとおり）。
+ * @Transactional は付けない。業務の例外も投げない。
+ */
+@Component
+@RequiredArgsConstructor
+public class RoleCriteria {
+
+	private final RoleMapper roleMapper;
+
+	/** 権限を1件読む。<strong>削除済みも読む</strong>（今のとおり）。ない（行がない）なら null。 */
+	public Role findByIdIncludingDeleted(long id) {
+		return roleMapper.selectByPrimaryKey(id);
+	}
+
+	/** 削除されていない権限があるか。 */
+	public boolean existsById(long id) {
+		RoleExample example = new RoleExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return roleMapper.countByExample(example) > 0;
+	}
+
+	/** ID で、権限をまとめて読む。<strong>削除済みも読む</strong>（G-01 の7章）。ids が空なら、SQL を出さず空を返す。 */
+	public List<Role> listByIdsIncludingDeleted(Collection<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		RoleExample example = new RoleExample();
+		example.createCriteria().andIdIn(List.copyOf(ids));
+		return roleMapper.selectByExample(example);
+	}
+}

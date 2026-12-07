@@ -5,7 +5,7 @@ import java.time.LocalDate;
 
 import org.springframework.stereotype.Component;
 
-import jp.co.highjunk.equipment.dao.mapper.HolidayMapper;
+import jp.co.highjunk.equipment.dao.criteria.HolidayCriteria;
 
 /**
  * 祝日・平日の判定（詳細設計 common.md 3.18）。
@@ -15,15 +15,15 @@ import jp.co.highjunk.equipment.dao.mapper.HolidayMapper;
 @Component
 public class HolidayCalendar {
 
-	private final HolidayMapper holidayMapper;
+	private final HolidayCriteria holidayCriteria;
 
-	public HolidayCalendar(HolidayMapper holidayMapper) {
-		this.holidayMapper = holidayMapper;
+	public HolidayCalendar(HolidayCriteria holidayCriteria) {
+		this.holidayCriteria = holidayCriteria;
 	}
 
 	/** holidays にある日（国民の祝日・休日）か */
 	public boolean isHoliday(LocalDate date) {
-		return holidayMapper.selectByPrimaryKey(date) != null;
+		return holidayCriteria.existsByDate(date);
 	}
 
 	/** 平日か（土曜・日曜・祝日のどれでもない） */

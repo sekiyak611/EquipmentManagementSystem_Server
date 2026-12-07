@@ -4,8 +4,8 @@ import java.util.Objects;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
 import jp.co.highjunk.equipment.dao.entity.Category;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -15,15 +15,15 @@ import lombok.RequiredArgsConstructor;
 public class CategoryVersionMatchesCheck
 		implements ConstraintValidator<CategoryVersionMatches, CategoryVersionMatches.Target> {
 
-	private final CategoryMapper categoryMapper;
+	private final CategoryCriteria categoryCriteria;
 
 	@Override
 	public boolean isValid(CategoryVersionMatches.Target target, ConstraintValidatorContext context) {
 		if (target == null || target.getId() == null) {
 			return true;
 		}
-		Category category = categoryMapper.selectByPrimaryKey(target.getId());
-		if (category == null || category.getDeletedAt() != null) {
+		Category category = categoryCriteria.findById(target.getId());
+		if (category == null) {
 			return true;
 		}
 		return Objects.equals(category.getVersion(), target.getVersion());

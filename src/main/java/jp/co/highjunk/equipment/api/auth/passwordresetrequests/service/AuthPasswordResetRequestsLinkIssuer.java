@@ -13,9 +13,8 @@ import jp.co.highjunk.equipment.common.config.AppProperties;
 import jp.co.highjunk.equipment.common.constant.PasswordLinkPurpose;
 import jp.co.highjunk.equipment.common.passwordlink.IssuedPasswordLink;
 import jp.co.highjunk.equipment.common.passwordlink.PasswordLinkIssuer;
-import jp.co.highjunk.equipment.dao.entity.PasswordTokenExample;
-import jp.co.highjunk.equipment.dao.mapper.PasswordTokenMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.UserCustomMapper;
+import jp.co.highjunk.equipment.dao.criteria.PasswordTokenCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -29,9 +28,9 @@ public class AuthPasswordResetRequestsLinkIssuer {
 
 	private static final Logger log = LoggerFactory.getLogger(AuthPasswordResetRequestsLinkIssuer.class);
 
-	private final UserCustomMapper userCustomMapper;
+	private final UserCriteria userCriteria;
 
-	private final PasswordTokenMapper passwordTokenMapper;
+	private final PasswordTokenCriteria passwordTokenCriteria;
 
 	private final PasswordLinkIssuer passwordLinkIssuer;
 
@@ -47,13 +46,10 @@ public class AuthPasswordResetRequestsLinkIssuer {
 	 */
 	@Transactional
 	public Optional<IssuedPasswordLink> issueIfAllowed(long userId) {
-		userCustomMapper.selectIdForUpdate(userId);
+		userCriteria.findIdByIdForUpdateIncludingDeleted(userId);
 
 		LocalDateTime threshold = LocalDateTime.now(clock).minus(appProperties.passwordLink().requestInterval());
-		PasswordTokenExample example = new PasswordTokenExample();
-		example.createCriteria().andUserIdEqualTo(userId).andPurposeEqualTo(PasswordLinkPurpose.RESET.name())
-				.andCreatedAtGreaterThan(threshold);
-		if (passwordTokenMapper.countByExample(example) > 0) {
+		if (passwordTokenCriteria.existsCreatedAfter(userId, PasswordLinkPurpose.RESET.name(), threshold)) {
 			log.info("パスワード再設定の依頼を受け付けましたが、前の依頼から間もない（app.password-link.request-interval 以内の）ので、リンクは作りません（userId={}）", userId);
 			return Optional.empty();
 		}

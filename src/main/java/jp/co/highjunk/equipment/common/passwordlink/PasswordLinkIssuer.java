@@ -10,9 +10,8 @@ import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.common.config.AppProperties;
 import jp.co.highjunk.equipment.common.constant.PasswordLinkPurpose;
+import jp.co.highjunk.equipment.dao.criteria.PasswordTokenCriteria;
 import jp.co.highjunk.equipment.dao.entity.PasswordToken;
-import jp.co.highjunk.equipment.dao.entity.PasswordTokenExample;
-import jp.co.highjunk.equipment.dao.mapper.PasswordTokenMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -26,7 +25,7 @@ public class PasswordLinkIssuer {
 
 	private static final Logger log = LoggerFactory.getLogger(PasswordLinkIssuer.class);
 
-	private final PasswordTokenMapper passwordTokenMapper;
+	private final PasswordTokenCriteria passwordTokenCriteria;
 
 	private final AppProperties appProperties;
 
@@ -42,11 +41,7 @@ public class PasswordLinkIssuer {
 		LocalDateTime now = LocalDateTime.now(clock);
 
 		// 前のリンクを無効にする（まだ使っていない・まだ無効にしていないもの。用途が違っても無効にする）
-		PasswordTokenExample example = new PasswordTokenExample();
-		example.createCriteria().andUserIdEqualTo(userId).andUsedAtIsNull().andRevokedAtIsNull();
-		PasswordToken revoked = new PasswordToken();
-		revoked.setRevokedAt(now);
-		passwordTokenMapper.updateByExampleSelective(revoked, example);
+		passwordTokenCriteria.revokeActiveByUserId(userId, now);
 
 		String token = PasswordLinkTokens.generate();
 		LocalDateTime expiresAt = now.plus(validity(purpose));
@@ -57,7 +52,7 @@ public class PasswordLinkIssuer {
 		row.setPurpose(purpose.name());
 		row.setExpiresAt(expiresAt);
 		row.setCreatedAt(now);
-		passwordTokenMapper.insert(row);
+		passwordTokenCriteria.insert(row);
 
 		// 合言葉・アドレスは出さない（API設計 7章）
 		log.info("パスワード設定用のリンクを作りました（userId={}、用途={}）", userId, purpose);

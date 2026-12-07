@@ -9,15 +9,13 @@ import org.springframework.stereotype.Service;
 
 import jp.co.highjunk.equipment.api.user.search.item.model.UserSearchItemRestOutDto;
 import jp.co.highjunk.equipment.common.text.LikeEscaper;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
+import jp.co.highjunk.equipment.dao.criteria.RoleCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
 import jp.co.highjunk.equipment.dao.entity.Role;
-import jp.co.highjunk.equipment.dao.entity.RoleExample;
 import jp.co.highjunk.equipment.dao.entity.User;
 import jp.co.highjunk.equipment.dao.entity.custom.UserSearchCondition;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
-import jp.co.highjunk.equipment.dao.mapper.RoleMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.UserCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -33,11 +31,11 @@ public class UserSearchItemServiceImpl implements UserSearchItemService {
 	/** 1ページの件数（画面設計 17章、API設計 2.5。G-01 の12章 No.3-2） */
 	static final int PAGE_SIZE = 50;
 
-	private final UserCustomMapper userCustomMapper;
+	private final UserCriteria userCriteria;
 
-	private final RoleMapper roleMapper;
+	private final RoleCriteria roleCriteria;
 
-	private final LoanMapper loanMapper;
+	private final LoanCriteria loanCriteria;
 
 	@Override
 	public UserSearchItemRestOutDto search(UserSearchItemServiceInDto serviceInDto) {
@@ -52,29 +50,23 @@ public class UserSearchItemServiceImpl implements UserSearchItemService {
 		// int のまま掛けると桁あふれするので、long で計算する（12章の No.10）
 		condition.setOffset((long) (serviceInDto.getPage() - 1) * PAGE_SIZE);
 
-		long totalCount = userCustomMapper.countBySearch(condition);
+		long totalCount = userCriteria.countBySearch(condition);
 		int totalPages = (int) ((totalCount + PAGE_SIZE - 1) / PAGE_SIZE);
-		List<User> users = totalCount == 0 ? List.of() : userCustomMapper.selectBySearch(condition);
+		List<User> users = totalCount == 0 ? List.of() : userCriteria.listBySearch(condition);
 		if (users.isEmpty()) {
 			// 0件、または最後のページより後ろ。権限・貸出履歴は読まない（7章）
 			return new UserSearchItemRestOutDto(List.of(), serviceInDto.getPage(), PAGE_SIZE, totalCount, totalPages);
 		}
 
 		// 権限の名前：ページの権限のIDをまとめて1回で読む（削除済みも読む。7章の No.3）
-		RoleExample roleExample = new RoleExample();
-		roleExample.createCriteria().andIdIn(users.stream().map(User::getRoleId).distinct().toList());
 		Map<Long, String> roleNames = new HashMap<>();
-		for (Role role : roleMapper.selectByExample(roleExample)) {
+		for (Role role : roleCriteria
+				.listByIdsIncludingDeleted(users.stream().map(User::getRoleId).distinct().toList())) {
 			roleNames.put(role.getId(), role.getName());
 		}
 
 		// 借りている備品の数：ページのユーザが借りている貸出履歴を1回で読み、ユーザごとに数える（5章の No.8。12章の No.4）
-		LoanExample loanExample = new LoanExample();
-		loanExample.createCriteria()
-				.andUserIdIn(users.stream().map(User::getId).toList())
-				.andReturnedOnIsNull()
-				.andDeletedAtIsNull();
-		Map<Long, Long> loanCounts = loanMapper.selectByExample(loanExample).stream()
+		Map<Long, Long> loanCounts = loanCriteria.listLentByUserIds(users.stream().map(User::getId).toList()).stream()
 				.collect(Collectors.groupingBy(Loan::getUserId, Collectors.counting()));
 
 		List<UserSearchItemRestOutDto.Item> items = users.stream()

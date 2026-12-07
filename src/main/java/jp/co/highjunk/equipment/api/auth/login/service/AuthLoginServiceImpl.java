@@ -1,6 +1,5 @@
 package jp.co.highjunk.equipment.api.auth.login.service;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -16,9 +15,8 @@ import jp.co.highjunk.equipment.common.passwordlink.IssuedPasswordLink;
 import jp.co.highjunk.equipment.common.security.AccountLockNotifier;
 import jp.co.highjunk.equipment.common.security.LoginFailureRecorder;
 import jp.co.highjunk.equipment.common.security.LoginUserInfoAssembler;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -33,7 +31,7 @@ public class AuthLoginServiceImpl implements AuthLoginService {
 
 	private static final Logger log = LoggerFactory.getLogger(AuthLoginServiceImpl.class);
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	private final AuthLoginValidator validator;
 
@@ -46,11 +44,7 @@ public class AuthLoginServiceImpl implements AuthLoginService {
 	@Override
 	public AuthLoginRestOutDto login(AuthLoginServiceInDto serviceInDto) {
 		// メールアドレスは小文字にそろえて保存している（データ設計 2章）
-		UserExample example = new UserExample();
-		example.createCriteria().andEmailEqualTo(serviceInDto.getEmail().toLowerCase(Locale.ROOT))
-				.andDeletedAtIsNull();
-		List<User> users = userMapper.selectByExample(example);
-		User user = users.isEmpty() ? null : users.get(0);
+		User user = userCriteria.findByEmail(serviceInDto.getEmail().toLowerCase(Locale.ROOT));
 
 		try {
 			validator.validate(new AuthLoginValidatorDto(user, serviceInDto.getPassword()));

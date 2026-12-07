@@ -11,13 +11,10 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.common.calendar.ReminderCalendar;
-import jp.co.highjunk.equipment.common.constant.EquipmentStatus;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
-import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -29,9 +26,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class MyLoanListAssembler {
 
-	private final LoanMapper loanMapper;
+	private final LoanCriteria loanCriteria;
 
-	private final EquipmentMapper equipmentMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	private final EquipmentSummaryAssembler equipmentSummaryAssembler;
 
@@ -51,18 +48,13 @@ public class MyLoanListAssembler {
 
 	private List<MyLoanItem> items(long userId) {
 		// 今借りている貸出履歴（返却されていない。取り消されていない）
-		LoanExample loanExample = new LoanExample();
-		loanExample.createCriteria().andUserIdEqualTo(userId).andReturnedOnIsNull().andDeletedAtIsNull();
-		List<Loan> loans = loanMapper.selectByExample(loanExample);
+		List<Loan> loans = loanCriteria.listLentByUserId(userId);
 		if (loans.isEmpty()) {
 			return List.of();
 		}
 
 		// 管理中で、削除されていない備品だけ（Slack催促の対象・確認できる備品と同じ。詳細設計 B-01 の12章の No.2）
-		EquipmentExample equipmentExample = new EquipmentExample();
-		equipmentExample.createCriteria().andIdIn(loans.stream().map(Loan::getEquipmentId).toList())
-				.andStatusEqualTo(EquipmentStatus.MANAGED.name()).andDeletedAtIsNull();
-		List<Equipment> equipmentRows = equipmentMapper.selectByExample(equipmentExample);
+		List<Equipment> equipmentRows = equipmentCriteria.listManagedByIds(loans.stream().map(Loan::getEquipmentId).toList());
 		Map<Long, Loan> loanByEquipment = loans.stream()
 				.collect(Collectors.toMap(Loan::getEquipmentId, Function.identity()));
 

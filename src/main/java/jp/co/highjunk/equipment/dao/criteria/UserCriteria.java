@@ -1,0 +1,151 @@
+package jp.co.highjunk.equipment.dao.criteria;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+
+import org.springframework.stereotype.Component;
+
+import jp.co.highjunk.equipment.dao.entity.User;
+import jp.co.highjunk.equipment.dao.entity.UserExample;
+import jp.co.highjunk.equipment.dao.entity.custom.UserOption;
+import jp.co.highjunk.equipment.dao.entity.custom.UserSearchCondition;
+import jp.co.highjunk.equipment.dao.mapper.UserMapper;
+import jp.co.highjunk.equipment.dao.mapper.custom.UserCustomMapper;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * users（ユーザ）の DB の読み書き（詳細設計 criteria.md 4.1、common.md 3.22）。
+ * ServiceImpl・チェック用アノテーションなどは、Mapper・Example を直接使わず、このクラスを呼ぶ。
+ * deleted_at がある表なので、名前に IncludingDeleted がないものは、削除されていない行（deleted_at IS NULL）だけを対象にする
+ * （例外は、詳細設計 criteria.md 3章の表のとおり）。
+ * @Transactional は付けない（呼ぶ側のまとまりの中で動く）。業務の例外も投げない（0件・null を返す）。
+ */
+@Component
+@RequiredArgsConstructor
+public class UserCriteria {
+
+	private final UserMapper userMapper;
+
+	private final UserCustomMapper userCustomMapper;
+
+	/**
+	 * メールアドレスで、削除されていないユーザを1件読む。ない・削除済みなら null。
+	 * メールアドレスは小文字にそろえて保存しているので、呼ぶ側が小文字にしてから渡す。
+	 */
+	public User findByEmail(String email) {
+		UserExample example = new UserExample();
+		example.createCriteria().andEmailEqualTo(email).andDeletedAtIsNull();
+		List<User> rows = userMapper.selectByExample(example);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
+	/** 削除されていないユーザを1件読む。ない・削除済みなら null。 */
+	public User findById(long id) {
+		UserExample example = new UserExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		List<User> rows = userMapper.selectByExample(example);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
+	/**
+	 * ID で、ユーザをまとめて読む。<strong>削除済みのユーザも読む</strong>（貸出履歴の借用者の氏名に、削除済みのユーザも出すため）。
+	 * ids が空なら、SQL を出さず空を返す。
+	 */
+	public List<User> listByIdsIncludingDeleted(Collection<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		UserExample example = new UserExample();
+		example.createCriteria().andIdIn(List.copyOf(ids));
+		return userMapper.selectByExample(example);
+	}
+
+	/**
+	 * ユーザの行を押さえる（FOR UPDATE）。<strong>削除済みの行も押さえる</strong>。同じ人への依頼を1つずつ処理するため。
+	 * ロックは、呼んだ側のトランザクションが終わるまで続く。ない（行がない）なら null。
+	 */
+	public Long findIdByIdForUpdateIncludingDeleted(long id) {
+		return userCustomMapper.selectIdForUpdate(id);
+	}
+
+	/**
+	 * パスワードの間違いを1回数える（failed_login_count を 1 増やし、updated_at を now にする）。
+	 * ロックされていない・削除されていない行だけが対象。
+	 *
+	 * @return 書き換えた件数（0 なら、もう数えられない）
+	 */
+	public int incrementFailedLoginCount(long id, LocalDateTime now) {
+		return userCustomMapper.incrementFailedLoginCount(id, now);
+	}
+
+	/**
+	 * アカウントをロックする（locked_at・updated_at に now）。locked_at が空の行だけを書き換える。
+	 * 今の SQL は deleted_at を条件にしない（直前の incrementFailedLoginCount が、削除されていない行を選んでいる）。
+	 *
+	 * @return 書き換えた件数（0 なら、同時にロックされた）
+	 */
+	public int lockAccount(long id, LocalDateTime now) {
+		User locked = new User();
+		locked.setLockedAt(now);
+		locked.setUpdatedAt(now);
+		UserExample example = new UserExample();
+		example.createCriteria().andIdEqualTo(id).andLockedAtIsNull();
+		return userMapper.updateByExampleSelective(locked, example);
+	}
+
+	/**
+	 * 失敗の回数を 0 に戻す（updated_at を now にする）。
+	 * 今の SQL は deleted_at を条件にしない（ログインに成功した、削除されていない人だけに呼ぶ）。
+	 */
+	public int resetFailedLoginCount(long id, LocalDateTime now) {
+		User reset = new User();
+		reset.setFailedLoginCount(0);
+		reset.setUpdatedAt(now);
+		UserExample example = new UserExample();
+		example.createCriteria().andIdEqualTo(id);
+		return userMapper.updateByExampleSelective(reset, example);
+	}
+
+	/**
+	 * 合言葉でパスワードを決める（A-06）。パスワードのハッシュ・session_valid_after・updated_at を書き換える。
+	 *
+	 * @return 書き換えた件数（0 なら、ユーザが削除された）
+	 */
+	public int updatePassword(long id, String passwordHash, LocalDateTime sessionValidAfter, LocalDateTime now) {
+		return userCustomMapper.updatePassword(id, passwordHash, sessionValidAfter, now);
+	}
+
+	/**
+	 * 自分のパスワードを変える（A-07）。読んだあとにパスワードが変わっていたら（expectedHash と違えば）、書き換えない。
+	 *
+	 * @return 書き換えた件数（0 なら、書き換えなかった）
+	 */
+	public int changePassword(long id, String expectedHash, String passwordHash, LocalDateTime sessionValidAfter,
+			LocalDateTime now) {
+		return userCustomMapper.changePassword(id, expectedHash, passwordHash, sessionValidAfter, now);
+	}
+
+	/** 条件に合うユーザの数（G-01）。 */
+	public long countBySearch(UserSearchCondition condition) {
+		return userCustomMapper.countBySearch(condition);
+	}
+
+	/** 条件に合うユーザ（G-01）。 */
+	public List<User> listBySearch(UserSearchCondition condition) {
+		return userCustomMapper.selectBySearch(condition);
+	}
+
+	/**
+	 * 氏名にキーワードを含むユーザの ID（C-01。借用者の氏名で探す）。<strong>削除済みのユーザも読む</strong>。
+	 * keywordPattern は、呼ぶ側が LIKE の特別な文字を打ち消して作る。
+	 */
+	public List<Long> listIdsByNameContainingIncludingDeleted(String keywordPattern) {
+		return userCustomMapper.selectIdsByNameContaining(keywordPattern);
+	}
+
+	/** 借用者の候補（G-07）。 */
+	public List<UserOption> listOptionsByKeyword(String keywordPattern, int limit) {
+		return userCustomMapper.selectOptionsByKeyword(keywordPattern, limit);
+	}
+}

@@ -18,10 +18,10 @@ import jp.co.highjunk.equipment.common.constant.LoanStatus;
 import jp.co.highjunk.equipment.common.error.FieldErrorException;
 import jp.co.highjunk.equipment.common.validation.EquipmentManagementNoNotDuplicated;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
 import jp.co.highjunk.equipment.dao.entity.Category;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -40,9 +40,9 @@ public class EquipmentManagementEntryItemServiceImpl implements EquipmentManagem
 
 	private final EquipmentManagementEntryItemValidator validator;
 
-	private final EquipmentMapper equipmentMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
-	private final CategoryMapper categoryMapper;
+	private final CategoryCriteria categoryCriteria;
 
 	private final Clock clock;
 
@@ -80,7 +80,7 @@ public class EquipmentManagementEntryItemServiceImpl implements EquipmentManagem
 		equipment.setUpdatedBy(serviceInDto.getLoginUserId());
 		try {
 			// version は入れず、テーブルの初期値（0）にする（insertSelective は null の列を入れない）
-			equipmentMapper.insertSelective(equipment);
+			equipmentCriteria.insert(equipment);
 		} catch (DuplicateKeyException e) {
 			// 確かめたあとに、ほかの人が同じ管理番号の備品を足していた（8章）
 			if (String.valueOf(e.getMessage()).contains(MANAGEMENT_NO_UNIQUE_KEY)) {
@@ -92,7 +92,7 @@ public class EquipmentManagementEntryItemServiceImpl implements EquipmentManagem
 				equipment.getManagementNo(), equipment.getCategoryId());
 
 		// 種別の行は FOR SHARE で押さえているので、ここで読んでも消されていない
-		Category category = categoryMapper.selectByPrimaryKey(serviceInDto.getCategoryId());
+		Category category = categoryCriteria.findById(serviceInDto.getCategoryId());
 		// 作ったばかりなので保管中で借用者はなく、最終確認日は今日（今月確認済み）
 		return new EquipmentManagementEntryItemRestOutDto(equipment.getId(), equipment.getManagementNo(),
 				category.getName(), equipment.getMaker(), equipment.getModel(), EquipmentStatus.MANAGED,

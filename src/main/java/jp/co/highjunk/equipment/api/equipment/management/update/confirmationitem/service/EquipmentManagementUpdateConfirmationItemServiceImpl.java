@@ -14,12 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 import jp.co.highjunk.equipment.api.equipment.management.update.confirmationitem.model.EquipmentManagementUpdateConfirmationItemRestOutDto;
 import jp.co.highjunk.equipment.common.equipment.EquipmentSummaryAssembler;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
-import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -36,9 +34,9 @@ public class EquipmentManagementUpdateConfirmationItemServiceImpl
 
 	private final ServiceInDtoChecker serviceInDtoChecker;
 
-	private final EquipmentMapper equipmentMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
-	private final LoanMapper loanMapper;
+	private final LoanCriteria loanCriteria;
 
 	private final EquipmentSummaryAssembler equipmentSummaryAssembler;
 
@@ -52,26 +50,17 @@ public class EquipmentManagementUpdateConfirmationItemServiceImpl
 		serviceInDtoChecker.check(serviceInDto);
 
 		long id = serviceInDto.getId();
-		Equipment equipment = equipmentMapper.selectByPrimaryKey(id);
+		Equipment equipment = equipmentCriteria.findById(id);
 		LocalDateTime now = LocalDateTime.now(clock);
 		LocalDate today = now.toLocalDate();
 
 		// 最終確認日だけを変える。保存のたびに version を1増やす（データ設計 2章。2026-11-11 に人が決めた）
-		Equipment row = new Equipment();
-		row.setLastConfirmedOn(today);
-		row.setVersion(equipment.getVersion() + 1);
-		row.setUpdatedAt(now);
-		row.setUpdatedBy(serviceInDto.getLoginUserId());
-		EquipmentExample example = new EquipmentExample();
-		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
-		equipmentMapper.updateByExampleSelective(row, example);
+		equipmentCriteria.markConfirmed(id, today, equipment.getVersion() + 1, serviceInDto.getLoginUserId(), now);
 		equipment.setLastConfirmedOn(today);
 		log.info("備品を確認しました（id={}, managementNo={}）", equipment.getId(), equipment.getManagementNo());
 
 		// 貸出中の貸出履歴（二重貸出は重複禁止で防いでいるので、0〜1件）
-		LoanExample loanExample = new LoanExample();
-		loanExample.createCriteria().andEquipmentIdEqualTo(id).andReturnedOnIsNull().andDeletedAtIsNull();
-		List<Loan> loans = loanMapper.selectByExample(loanExample);
+		List<Loan> loans = loanCriteria.listLentByEquipmentId(id);
 		Map<Long, Long> borrower = loans.isEmpty() ? Map.of() : Map.of(id, loans.get(0).getUserId());
 		return EquipmentManagementUpdateConfirmationItemRestOutDto
 				.from(equipmentSummaryAssembler.toSummaries(List.of(equipment), borrower).get(0));

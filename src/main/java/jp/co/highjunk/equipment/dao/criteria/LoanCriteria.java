@@ -1,22 +1,33 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+
 import org.springframework.stereotype.Component;
 
+import jp.co.highjunk.equipment.dao.entity.Loan;
 import jp.co.highjunk.equipment.dao.entity.LoanExample;
 import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
+import jp.co.highjunk.equipment.dao.mapper.custom.LoanCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
- * loans（貸出履歴）の DB の読み書き（詳細設計 common.md 3.22）。
+ * loans（貸出履歴）の DB の読み書き（詳細設計 criteria.md 4.5、common.md 3.22）。
  * ServiceImpl・チェック用アノテーションなどは、Mapper・Example を直接使わず、このクラスを呼ぶ。
  * Example の Criteria（条件の組み立て）は、このクラスの中だけに書く。
- * @Transactional は付けない（呼ぶ側のまとまりの中で動く）。
+ * deleted_at がある表なので、削除されていない行（deleted_at IS NULL）だけを対象にする。
+ * 「貸出中」＝返却日が空で、取り消されていない行（データ設計 5.7）。
+ * @Transactional は付けない（呼ぶ側のまとまりの中で動く）。業務の例外も投げない（0件・null を返す）。
  */
 @Component
 @RequiredArgsConstructor
 public class LoanCriteria {
 
 	private final LoanMapper loanMapper;
+
+	private final LoanCustomMapper loanCustomMapper;
 
 	/**
 	 * 1つの備品の、貸出中（返却日が空で、取り消されていない）の貸出履歴の数。
@@ -27,5 +38,93 @@ public class LoanCriteria {
 		LoanExample example = new LoanExample();
 		example.createCriteria().andEquipmentIdEqualTo(equipmentId).andReturnedOnIsNull().andDeletedAtIsNull();
 		return loanMapper.countByExample(example);
+	}
+
+	/** 削除されていない貸出履歴を1件読む（行は押さえない）。ない・削除済みなら null。 */
+	public Loan findById(long id) {
+		LoanExample example = new LoanExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		List<Loan> rows = loanMapper.selectByExample(example);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
+	/** 削除されていない貸出履歴を1件読み、行を押さえる（FOR UPDATE）。ない・削除済みなら null。 */
+	public Loan findByIdForUpdate(long id) {
+		return loanCustomMapper.selectByIdForUpdate(id);
+	}
+
+	/** 削除されていない貸出履歴があるか（行は押さえない）。 */
+	public boolean existsById(long id) {
+		LoanExample example = new LoanExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return loanMapper.countByExample(example) > 0;
+	}
+
+	/** 貸出中の貸出履歴の全部（C-01）。 */
+	public List<Loan> listLent() {
+		LoanExample example = new LoanExample();
+		example.createCriteria().andReturnedOnIsNull().andDeletedAtIsNull();
+		return loanMapper.selectByExample(example);
+	}
+
+	/** 1つの備品の、貸出中の貸出履歴（0〜1件）。 */
+	public List<Loan> listLentByEquipmentId(long equipmentId) {
+		LoanExample example = new LoanExample();
+		example.createCriteria().andEquipmentIdEqualTo(equipmentId).andReturnedOnIsNull().andDeletedAtIsNull();
+		return loanMapper.selectByExample(example);
+	}
+
+	/**
+	 * 備品の ID のまとまりの、貸出中の貸出履歴。ロックはかけない普通の読み方（B-04 の8章：備品を押さえたあとに読む）。
+	 * equipmentIds が空なら、SQL を出さず空を返す。
+	 */
+	public List<Loan> listLentByEquipmentIds(Collection<Long> equipmentIds) {
+		if (equipmentIds.isEmpty()) {
+			return List.of();
+		}
+		LoanExample example = new LoanExample();
+		example.createCriteria().andEquipmentIdIn(List.copyOf(equipmentIds)).andReturnedOnIsNull().andDeletedAtIsNull();
+		return loanMapper.selectByExample(example);
+	}
+
+	/** 1人の、貸出中の貸出履歴。 */
+	public List<Loan> listLentByUserId(long userId) {
+		LoanExample example = new LoanExample();
+		example.createCriteria().andUserIdEqualTo(userId).andReturnedOnIsNull().andDeletedAtIsNull();
+		return loanMapper.selectByExample(example);
+	}
+
+	/** ユーザの ID のまとまりの、貸出中の貸出履歴。userIds が空なら、SQL を出さず空を返す。 */
+	public List<Loan> listLentByUserIds(Collection<Long> userIds) {
+		if (userIds.isEmpty()) {
+			return List.of();
+		}
+		LoanExample example = new LoanExample();
+		example.createCriteria().andUserIdIn(List.copyOf(userIds)).andReturnedOnIsNull().andDeletedAtIsNull();
+		return loanMapper.selectByExample(example);
+	}
+
+	/** 1つの備品の、貸出履歴の新しい順の最新 limit 件（C-02）。 */
+	public List<Loan> listLatestByEquipmentId(long equipmentId, int limit) {
+		return loanCustomMapper.selectLatestByEquipmentId(equipmentId, limit);
+	}
+
+	/**
+	 * 貸出履歴を「返した」にする（returned_on・memo・version・updated_at に now・updated_by を入れる。memo が null なら変えない）。
+	 * 返却日を入れると、active_equipment_id が自動で空になり、その備品をまた借りられる（B-03 の7章）。
+	 *
+	 * @param version 新しい version（読んだ今の version に 1 を足した値。呼ぶ側が足して渡す）
+	 * @return 書き換えた件数
+	 */
+	public int markReturned(long id, LocalDate returnedOn, String memo, int version, Long updatedBy, LocalDateTime now) {
+		Loan row = new Loan();
+		row.setReturnedOn(returnedOn);
+		row.setMemo(memo);
+		row.setVersion(version);
+		row.setUpdatedAt(now);
+		row.setUpdatedBy(updatedBy);
+		LoanExample example = new LoanExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return loanMapper.updateByExampleSelective(row, example);
 	}
 }

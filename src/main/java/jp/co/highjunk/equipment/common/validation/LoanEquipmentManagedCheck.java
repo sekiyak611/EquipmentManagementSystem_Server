@@ -3,10 +3,10 @@ package jp.co.highjunk.equipment.common.validation;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import jp.co.highjunk.equipment.common.constant.EquipmentStatus;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.mapper.custom.EquipmentCustomMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.LoanCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -15,20 +15,20 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LoanEquipmentManagedCheck implements ConstraintValidator<LoanEquipmentManaged, LoanEquipmentManaged.Target> {
 
-	private final LoanCustomMapper loanCustomMapper;
+	private final LoanCriteria loanCriteria;
 
-	private final EquipmentCustomMapper equipmentCustomMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	@Override
 	public boolean isValid(LoanEquipmentManaged.Target target, ConstraintValidatorContext context) {
 		if (target == null || target.getLoanId() == null) {
 			return true;
 		}
-		Loan loan = loanCustomMapper.selectByIdForUpdate(target.getLoanId());
-		if (loan == null || loan.getDeletedAt() != null) {
+		Loan loan = loanCriteria.findByIdForUpdate(target.getLoanId());
+		if (loan == null) {
 			return true;
 		}
-		Equipment equipment = equipmentCustomMapper.selectByIdForUpdate(loan.getEquipmentId());
+		Equipment equipment = equipmentCriteria.findByIdForUpdate(loan.getEquipmentId());
 		return equipment != null && EquipmentStatus.MANAGED.name().equals(equipment.getStatus());
 	}
 }

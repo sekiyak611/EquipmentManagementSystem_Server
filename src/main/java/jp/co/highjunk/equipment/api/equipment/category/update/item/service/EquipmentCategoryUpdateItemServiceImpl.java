@@ -14,11 +14,9 @@ import jp.co.highjunk.equipment.common.error.ConflictException;
 import jp.co.highjunk.equipment.common.validation.CategoryChecks;
 import jp.co.highjunk.equipment.common.validation.CategoryVersionMatches;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
 import jp.co.highjunk.equipment.dao.entity.Category;
-import jp.co.highjunk.equipment.dao.entity.CategoryExample;
-import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -32,9 +30,9 @@ public class EquipmentCategoryUpdateItemServiceImpl implements EquipmentCategory
 
 	private final ServiceInDtoChecker serviceInDtoChecker;
 
-	private final CategoryMapper categoryMapper;
+	private final CategoryCriteria categoryCriteria;
 
-	private final EquipmentMapper equipmentMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	private final Clock clock;
 
@@ -46,7 +44,7 @@ public class EquipmentCategoryUpdateItemServiceImpl implements EquipmentCategory
 		long id = serviceInDto.getId();
 		int version = serviceInDto.getVersion();
 		// 作った日時・作った人は変えないので、今の行を読んでから、変える列だけを書き換える
-		Category category = categoryMapper.selectByPrimaryKey(id);
+		Category category = categoryCriteria.findById(id);
 		if (category == null) {
 			// 確かめたあとに、ほかの人が消した（K-03 の4章の8）
 			throw new ConflictException(CategoryVersionMatches.MESSAGE);
@@ -58,11 +56,9 @@ public class EquipmentCategoryUpdateItemServiceImpl implements EquipmentCategory
 		category.setUpdatedBy(serviceInDto.getLoginUserId());
 
 		// 楽観ロック：画面を開いたときの version と同じで、削除されていない行だけを変える（データ設計 2章）
-		CategoryExample example = new CategoryExample();
-		example.createCriteria().andIdEqualTo(id).andVersionEqualTo(version).andDeletedAtIsNull();
 		int updated;
 		try {
-			updated = categoryMapper.updateByExample(category, example);
+			updated = categoryCriteria.updateByIdAndVersion(id, version, category);
 		} catch (DuplicateKeyException e) {
 			// 確かめたあとに、ほかの人が同じ名前・頭文字にしていた（K-03 の4章の8）
 			throw CategoryChecks.duplicateKeyToFieldError(e);
@@ -73,9 +69,7 @@ public class EquipmentCategoryUpdateItemServiceImpl implements EquipmentCategory
 		}
 		log.info("種別を変えました（id={}, name={}, initial={}）", id, category.getName(), category.getInitial());
 
-		EquipmentExample equipmentExample = new EquipmentExample();
-		equipmentExample.createCriteria().andCategoryIdEqualTo(id).andDeletedAtIsNull();
 		return new EquipmentCategoryUpdateItemRestOutDto(id, category.getName(), category.getInitial(),
-				equipmentMapper.countByExample(equipmentExample), version + 1);
+				equipmentCriteria.countByCategoryId(id), version + 1);
 	}
 }

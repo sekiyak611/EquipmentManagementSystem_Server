@@ -13,11 +13,10 @@ import jp.co.highjunk.equipment.api.equipment.mine.update.item.model.EquipmentMi
 import jp.co.highjunk.equipment.api.equipment.mine.update.item.validator.EquipmentMineUpdateItemValidator;
 import jp.co.highjunk.equipment.api.equipment.mine.update.item.validator.EquipmentMineUpdateItemValidatorDto;
 import jp.co.highjunk.equipment.common.equipment.MyLoanListAssembler;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.EquipmentCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -31,9 +30,9 @@ public class EquipmentMineUpdateItemServiceImpl implements EquipmentMineUpdateIt
 
 	private static final Logger log = LoggerFactory.getLogger(EquipmentMineUpdateItemServiceImpl.class);
 
-	private final LoanMapper loanMapper;
+	private final LoanCriteria loanCriteria;
 
-	private final EquipmentCustomMapper equipmentCustomMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	private final EquipmentMineUpdateItemValidator validator;
 
@@ -50,11 +49,9 @@ public class EquipmentMineUpdateItemServiceImpl implements EquipmentMineUpdateIt
 
 		// 備品の行だけを、先に押さえて読む（8章。障害 ZPOP-434：貸出履歴を押さえると、B-03 と行き違って、デッドロックになる）。
 		// これが、このまとまりで最初の読みで、普通の SELECT を、これより前に挟まない
-		List<Equipment> equipments = equipmentCustomMapper.selectByIdsForUpdate(equipmentIds);
+		List<Equipment> equipments = equipmentCriteria.listByIdsForUpdate(equipmentIds);
 		// 備品を押さえたあとで、今借りている貸出履歴を、押さえずに（普通の SELECT で）読む。そのとき確定している記録を見る
-		LoanExample loanExample = new LoanExample();
-		loanExample.createCriteria().andEquipmentIdIn(equipmentIds).andReturnedOnIsNull().andDeletedAtIsNull();
-		List<Loan> currentLoans = loanMapper.selectByExample(loanExample);
+		List<Loan> currentLoans = loanCriteria.listLentByEquipmentIds(equipmentIds);
 
 		// 守れなければ、ここで例外になり、何も書き換えない（404 → 403 → 400）
 		validator.check(new EquipmentMineUpdateItemValidatorDto(loginUserId, equipmentIds, currentLoans, equipments));
@@ -62,7 +59,7 @@ public class EquipmentMineUpdateItemServiceImpl implements EquipmentMineUpdateIt
 		// 最終確認日を今日にする（日付は選べない）。保存のたびに version を1増やす（C-06 と同じ）。
 		// 今月すでに確認済みの備品も、誤りにせず、今日にする（12章の No.4）。貸出履歴は変えない
 		LocalDateTime now = LocalDateTime.now(clock);
-		equipmentCustomMapper.updateLastConfirmedOnByIds(equipmentIds, now.toLocalDate(), now, loginUserId);
+		equipmentCriteria.markConfirmedByIds(equipmentIds, now.toLocalDate(), now, loginUserId);
 
 		log.info("備品を確認しました（managementNo={}）", equipments.stream().map(Equipment::getManagementNo).toList());
 

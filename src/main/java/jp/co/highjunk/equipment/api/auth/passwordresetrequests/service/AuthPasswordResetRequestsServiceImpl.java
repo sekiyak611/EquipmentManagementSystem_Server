@@ -1,6 +1,5 @@
 package jp.co.highjunk.equipment.api.auth.passwordresetrequests.service;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -9,9 +8,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import jp.co.highjunk.equipment.common.passwordlink.IssuedPasswordLink;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -26,7 +24,7 @@ public class AuthPasswordResetRequestsServiceImpl implements AuthPasswordResetRe
 
 	private static final Logger log = LoggerFactory.getLogger(AuthPasswordResetRequestsServiceImpl.class);
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	private final AuthPasswordResetRequestsLinkIssuer linkIssuer;
 
@@ -35,16 +33,12 @@ public class AuthPasswordResetRequestsServiceImpl implements AuthPasswordResetRe
 	@Override
 	public void request(AuthPasswordResetRequestsServiceInDto serviceInDto) {
 		// メールアドレスは小文字にそろえて保存している（データ設計 2章）。削除されたユーザには送らない
-		UserExample example = new UserExample();
-		example.createCriteria().andEmailEqualTo(serviceInDto.getEmail().toLowerCase(Locale.ROOT))
-				.andDeletedAtIsNull();
-		List<User> users = userMapper.selectByExample(example);
-		if (users.isEmpty()) {
+		User user = userCriteria.findByEmail(serviceInDto.getEmail().toLowerCase(Locale.ROOT));
+		if (user == null) {
 			// メールアドレスは出さない（登録の有無を、ログからも漏らさないため）
 			log.info("パスワード再設定の依頼を受け付けましたが、登録のないメールアドレスなので、何もしません");
 			return;
 		}
-		User user = users.get(0);
 
 		Optional<IssuedPasswordLink> link = linkIssuer.issueIfAllowed(user.getId());
 		// 確定したあとで送る（Slack は @Transactional の外。CLAUDE.md 5章）

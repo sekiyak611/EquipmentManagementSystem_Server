@@ -2,7 +2,7 @@ package jp.co.highjunk.equipment.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import jp.co.highjunk.equipment.dao.mapper.custom.EquipmentCustomMapper;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -11,13 +11,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CategoryNotInUseCheck implements ConstraintValidator<CategoryNotInUse, Long> {
 
-	private final EquipmentCustomMapper equipmentCustomMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	@Override
 	public boolean isValid(Long categoryId, ConstraintValidatorContext context) {
 		if (categoryId == null) {
 			return true;
 		}
-		return equipmentCustomMapper.countByCategoryIdForShare(categoryId) == 0;
+		return equipmentCriteria.countByCategoryIdForShare(categoryId) == 0;
 	}
 }

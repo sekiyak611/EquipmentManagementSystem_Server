@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 import jp.co.highjunk.equipment.api.equipment.category.entry.item.model.EquipmentCategoryEntryItemRestOutDto;
 import jp.co.highjunk.equipment.common.validation.CategoryChecks;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
 import jp.co.highjunk.equipment.dao.entity.Category;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -27,7 +27,7 @@ public class EquipmentCategoryEntryItemServiceImpl implements EquipmentCategoryE
 
 	private final ServiceInDtoChecker serviceInDtoChecker;
 
-	private final CategoryMapper categoryMapper;
+	private final CategoryCriteria categoryCriteria;
 
 	private final Clock clock;
 
@@ -46,7 +46,7 @@ public class EquipmentCategoryEntryItemServiceImpl implements EquipmentCategoryE
 		category.setUpdatedBy(serviceInDto.getLoginUserId());
 		try {
 			// version は入れず、テーブルの初期値（0）にする（insertSelective は null の列を入れない）
-			categoryMapper.insertSelective(category);
+			categoryCriteria.insert(category);
 		} catch (DuplicateKeyException e) {
 			// 確かめたあとに、ほかの人が同じ名前・頭文字の種別を足していた（K-02 の8章）
 			throw CategoryChecks.duplicateKeyToFieldError(e);

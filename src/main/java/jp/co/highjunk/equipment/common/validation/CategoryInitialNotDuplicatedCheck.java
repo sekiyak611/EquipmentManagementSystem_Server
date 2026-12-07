@@ -2,8 +2,7 @@ package jp.co.highjunk.equipment.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import jp.co.highjunk.equipment.dao.entity.CategoryExample;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -13,20 +12,14 @@ import lombok.RequiredArgsConstructor;
 public class CategoryInitialNotDuplicatedCheck
 		implements ConstraintValidator<CategoryInitialNotDuplicated, CategoryInitialNotDuplicated.Target> {
 
-	private final CategoryMapper categoryMapper;
+	private final CategoryCriteria categoryCriteria;
 
 	@Override
 	public boolean isValid(CategoryInitialNotDuplicated.Target target, ConstraintValidatorContext context) {
 		if (target == null || target.getInitial() == null) {
 			return true;
 		}
-		CategoryExample example = new CategoryExample();
-		CategoryExample.Criteria criteria = example.createCriteria().andInitialEqualTo(target.getInitial())
-				.andDeletedAtIsNull();
-		if (target.getId() != null) {
-			criteria.andIdNotEqualTo(target.getId());
-		}
-		if (categoryMapper.countByExample(example) == 0) {
+		if (!categoryCriteria.existsByInitial(target.getInitial(), target.getId())) {
 			return true;
 		}
 		CategoryChecks.addFieldViolation(context, "initial");
