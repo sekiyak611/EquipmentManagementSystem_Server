@@ -16,11 +16,9 @@ import jp.co.highjunk.equipment.common.error.BusinessRuleException;
 import jp.co.highjunk.equipment.common.passwordlink.PasswordLinkVerifier;
 import jp.co.highjunk.equipment.common.passwordlink.VerifiedPasswordLink;
 import jp.co.highjunk.equipment.common.security.LoginRememberMe;
-import jp.co.highjunk.equipment.dao.entity.PasswordToken;
-import jp.co.highjunk.equipment.dao.entity.PasswordTokenExample;
+import jp.co.highjunk.equipment.dao.criteria.PasswordTokenCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.mapper.PasswordTokenMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.UserCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -38,9 +36,9 @@ public class AuthPasswordTokensUsePasswordSetter {
 
 	private final AuthPasswordTokensUseValidator validator;
 
-	private final PasswordTokenMapper passwordTokenMapper;
+	private final PasswordTokenCriteria passwordTokenCriteria;
 
-	private final UserCustomMapper userCustomMapper;
+	private final UserCriteria userCriteria;
 
 	private final PasswordEncoder passwordEncoder;
 
@@ -63,17 +61,12 @@ public class AuthPasswordTokensUsePasswordSetter {
 		LocalDateTime now = LocalDateTime.now(clock);
 
 		// 使用済みにする。まだ使っていない・無効でない・期限内の行だけを書き換えるので、同時に2回使われても、成功するのは1つだけ
-		PasswordToken used = new PasswordToken();
-		used.setUsedAt(now);
-		PasswordTokenExample example = new PasswordTokenExample();
-		example.createCriteria().andIdEqualTo(link.getPasswordToken().getId()).andUsedAtIsNull()
-				.andRevokedAtIsNull().andExpiresAtGreaterThan(now);
-		if (passwordTokenMapper.updateByExampleSelective(used, example) != 1) {
+		if (passwordTokenCriteria.markUsed(link.getPasswordToken().getId(), now) != 1) {
 			throw unusable("同時にほかで使われた", user.getId());
 		}
 
 		// session_valid_after は秒までにそろえて入れる（A-06 の12章 No.1）
-		if (userCustomMapper.updatePassword(user.getId(), passwordEncoder.encode(password),
+		if (userCriteria.updatePassword(user.getId(), passwordEncoder.encode(password),
 				now.truncatedTo(ChronoUnit.SECONDS), now) != 1) {
 			throw unusable("ユーザが削除された", user.getId());
 		}

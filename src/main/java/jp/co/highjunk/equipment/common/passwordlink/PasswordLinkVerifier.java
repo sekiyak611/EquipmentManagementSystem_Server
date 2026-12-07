@@ -2,7 +2,6 @@ package jp.co.highjunk.equipment.common.passwordlink;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,11 +9,10 @@ import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.common.constant.PasswordLinkPurpose;
 import jp.co.highjunk.equipment.common.error.BusinessRuleException;
+import jp.co.highjunk.equipment.dao.criteria.PasswordTokenCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.PasswordToken;
-import jp.co.highjunk.equipment.dao.entity.PasswordTokenExample;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.mapper.PasswordTokenMapper;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -30,9 +28,9 @@ public class PasswordLinkVerifier {
 
 	private static final Logger log = LoggerFactory.getLogger(PasswordLinkVerifier.class);
 
-	private final PasswordTokenMapper passwordTokenMapper;
+	private final PasswordTokenCriteria passwordTokenCriteria;
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	private final Clock clock;
 
@@ -48,13 +46,10 @@ public class PasswordLinkVerifier {
 			throw unusable("合言葉が空", null);
 		}
 
-		PasswordTokenExample example = new PasswordTokenExample();
-		example.createCriteria().andTokenHashEqualTo(PasswordLinkTokens.hash(token));
-		List<PasswordToken> rows = passwordTokenMapper.selectByExample(example);
-		if (rows.isEmpty()) {
+		PasswordToken row = passwordTokenCriteria.findByTokenHash(PasswordLinkTokens.hash(token));
+		if (row == null) {
 			throw unusable("合言葉がデータベースにない", null);
 		}
-		PasswordToken row = rows.get(0);
 		Long userId = row.getUserId();
 
 		if (row.getUsedAt() != null) {
@@ -67,8 +62,8 @@ public class PasswordLinkVerifier {
 			throw unusable("期限切れ", userId);
 		}
 
-		User user = userMapper.selectByPrimaryKey(userId);
-		if (user == null || user.getDeletedAt() != null) {
+		User user = userCriteria.findById(userId);
+		if (user == null) {
 			throw unusable("削除されたユーザ", userId);
 		}
 		return new VerifiedPasswordLink(row, user, PasswordLinkPurpose.valueOf(row.getPurpose()));

@@ -2,9 +2,7 @@ package jp.co.highjunk.equipment.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import jp.co.highjunk.equipment.dao.entity.CategoryExample;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.CategoryCustomMapper;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -13,9 +11,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CategoryExistsCheck implements ConstraintValidator<CategoryExists, Long> {
 
-	private final CategoryMapper categoryMapper;
-
-	private final CategoryCustomMapper categoryCustomMapper;
+	private final CategoryCriteria categoryCriteria;
 
 	private boolean forUpdate;
 
@@ -33,13 +29,11 @@ public class CategoryExistsCheck implements ConstraintValidator<CategoryExists, 
 			return true;
 		}
 		if (forUpdate) {
-			return categoryCustomMapper.selectByIdForUpdate(id) != null;
+			return categoryCriteria.findByIdForUpdate(id) != null;
 		}
 		if (forShare) {
-			return categoryCustomMapper.selectByIdForShare(id) != null;
+			return categoryCriteria.findByIdForShare(id) != null;
 		}
-		CategoryExample example = new CategoryExample();
-		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
-		return categoryMapper.countByExample(example) > 0;
+		return categoryCriteria.existsById(id);
 	}
 }

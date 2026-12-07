@@ -12,12 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 import jp.co.highjunk.equipment.api.equipment.mine.update.returnitem.model.EquipmentMineUpdateReturnItemRestOutDto;
 import jp.co.highjunk.equipment.common.equipment.MyLoanListAssembler;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
-import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -33,9 +31,9 @@ public class EquipmentMineUpdateReturnItemServiceImpl implements EquipmentMineUp
 
 	private final ServiceInDtoChecker serviceInDtoChecker;
 
-	private final LoanMapper loanMapper;
+	private final LoanCriteria loanCriteria;
 
-	private final EquipmentMapper equipmentMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	private final MyLoanListAssembler myLoanListAssembler;
 
@@ -54,30 +52,15 @@ public class EquipmentMineUpdateReturnItemServiceImpl implements EquipmentMineUp
 		LocalDate today = now.toLocalDate();
 
 		// 行を押さえたあとの最新の値を読む（version を +1 するため。ログの管理番号のため）
-		Loan loan = loanMapper.selectByPrimaryKey(loanId);
-		Equipment equipment = equipmentMapper.selectByPrimaryKey(loan.getEquipmentId());
+		Loan loan = loanCriteria.findById(loanId);
+		Equipment equipment = equipmentCriteria.findById(loan.getEquipmentId());
 
 		// 貸出履歴：返却日・メモ・version・更新日時・更新者。メモがなければ、今あるメモを変えない。
 		// 返却日を入れると、active_equipment_id が自動で空になり、その備品をまた借りられる（B-03 の7章）
-		Loan loanRow = new Loan();
-		loanRow.setReturnedOn(today);
-		loanRow.setMemo(serviceInDto.getMemo());
-		loanRow.setVersion(loan.getVersion() + 1);
-		loanRow.setUpdatedAt(now);
-		loanRow.setUpdatedBy(loginUserId);
-		LoanExample loanExample = new LoanExample();
-		loanExample.createCriteria().andIdEqualTo(loanId).andDeletedAtIsNull();
-		loanMapper.updateByExampleSelective(loanRow, loanExample);
+		loanCriteria.markReturned(loanId, today, serviceInDto.getMemo(), loan.getVersion() + 1, loginUserId, now);
 
 		// 備品：最終確認日を今日にし、保存のたびに version を1増やす（機能一覧 5章の6。C-06 と同じ）
-		Equipment equipmentRow = new Equipment();
-		equipmentRow.setLastConfirmedOn(today);
-		equipmentRow.setVersion(equipment.getVersion() + 1);
-		equipmentRow.setUpdatedAt(now);
-		equipmentRow.setUpdatedBy(loginUserId);
-		EquipmentExample equipmentExample = new EquipmentExample();
-		equipmentExample.createCriteria().andIdEqualTo(equipment.getId()).andDeletedAtIsNull();
-		equipmentMapper.updateByExampleSelective(equipmentRow, equipmentExample);
+		equipmentCriteria.markConfirmed(equipment.getId(), today, equipment.getVersion() + 1, loginUserId, now);
 
 		// メモの中身は、ログに出さない（API設計 7章）
 		log.info("備品を返却しました（loanId={}, managementNo={}）", loanId, equipment.getManagementNo());

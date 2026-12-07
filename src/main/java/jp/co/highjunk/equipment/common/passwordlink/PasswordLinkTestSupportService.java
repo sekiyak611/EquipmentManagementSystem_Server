@@ -1,6 +1,5 @@
 package jp.co.highjunk.equipment.common.passwordlink;
 
-import java.util.List;
 import java.util.Locale;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -9,11 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jp.co.highjunk.equipment.common.constant.PasswordLinkPurpose;
 import jp.co.highjunk.equipment.common.error.NotFoundException;
-import jp.co.highjunk.equipment.dao.entity.PasswordTokenExample;
+import jp.co.highjunk.equipment.dao.criteria.PasswordTokenCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.PasswordTokenMapper;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -28,9 +25,9 @@ public class PasswordLinkTestSupportService {
 
 	private final PasswordLinkIssuer passwordLinkIssuer;
 
-	private final PasswordTokenMapper passwordTokenMapper;
+	private final PasswordTokenCriteria passwordTokenCriteria;
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	/**
 	 * そのメールアドレスのユーザに、リンクを作る（前のリンクは無効になる）。
@@ -40,13 +37,11 @@ public class PasswordLinkTestSupportService {
 	 */
 	@Transactional
 	public PasswordLinkTestSupportIssued issue(String email, PasswordLinkPurpose purpose) {
-		UserExample example = new UserExample();
-		example.createCriteria().andEmailEqualTo(email.toLowerCase(Locale.ROOT)).andDeletedAtIsNull();
-		List<User> users = userMapper.selectByExample(example);
-		if (users.isEmpty()) {
+		User user = userCriteria.findByEmail(email.toLowerCase(Locale.ROOT));
+		if (user == null) {
 			throw new NotFoundException();
 		}
-		IssuedPasswordLink link = passwordLinkIssuer.issue(users.get(0).getId(), purpose);
+		IssuedPasswordLink link = passwordLinkIssuer.issue(user.getId(), purpose);
 		String url = link.getLinkUrl();
 		String token = url.substring(url.indexOf("token=") + "token=".length());
 		return new PasswordLinkTestSupportIssued(token, link.getPurpose().name(), link.getExpiresAt().toString());
@@ -55,6 +50,6 @@ public class PasswordLinkTestSupportService {
 	/** パスワード設定用のリンクを、全部消す（5分に1回の決まりに当たらないよう、テストの前に使う）。 */
 	@Transactional
 	public void clear() {
-		passwordTokenMapper.deleteByExample(new PasswordTokenExample());
+		passwordTokenCriteria.deleteAll();
 	}
 }

@@ -8,9 +8,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -23,7 +22,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RememberMeUserDetailsService implements UserDetailsService {
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	@Override
 	public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
@@ -37,9 +36,6 @@ public class RememberMeUserDetailsService implements UserDetailsService {
 
 	/** メールアドレス（小文字にそろえて保存している）で、削除されていないユーザを探す。いなければ null。 */
 	User findUser(String email) {
-		UserExample example = new UserExample();
-		example.createCriteria().andEmailEqualTo(email.toLowerCase(Locale.ROOT)).andDeletedAtIsNull();
-		List<User> users = userMapper.selectByExample(example);
-		return users.isEmpty() ? null : users.get(0);
+		return userCriteria.findByEmail(email.toLowerCase(Locale.ROOT));
 	}
 }

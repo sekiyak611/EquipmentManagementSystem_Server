@@ -11,13 +11,12 @@ import jp.co.highjunk.equipment.api.equipment.management.search.item.model.Equip
 import jp.co.highjunk.equipment.common.calendar.MonthlyConfirmationRule;
 import jp.co.highjunk.equipment.common.constant.LoanStatusFilter;
 import jp.co.highjunk.equipment.common.equipment.EquipmentSummaryAssembler;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
 import jp.co.highjunk.equipment.dao.entity.custom.EquipmentSearchCondition;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.EquipmentCustomMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.UserCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -33,11 +32,11 @@ public class EquipmentManagementSearchItemServiceImpl implements EquipmentManage
 	/** 1ページの件数（画面設計 10章、API設計 2.5） */
 	static final int PAGE_SIZE = 50;
 
-	private final EquipmentCustomMapper equipmentCustomMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
-	private final LoanMapper loanMapper;
+	private final LoanCriteria loanCriteria;
 
-	private final UserCustomMapper userCustomMapper;
+	private final UserCriteria userCriteria;
 
 	private final MonthlyConfirmationRule monthlyConfirmationRule;
 
@@ -46,10 +45,8 @@ public class EquipmentManagementSearchItemServiceImpl implements EquipmentManage
 	@Override
 	public EquipmentManagementSearchItemRestOutDto search(EquipmentManagementSearchItemServiceInDto serviceInDto) {
 		// 貸出中の貸出履歴：備品のID → 借用者のユーザID（5章の No.2）。貸出中＝返却日が空で、取り消されていない行（データ設計 5.7）
-		LoanExample loanExample = new LoanExample();
-		loanExample.createCriteria().andReturnedOnIsNull().andDeletedAtIsNull();
 		Map<Long, Long> borrowerByEquipment = new HashMap<>();
-		for (Loan loan : loanMapper.selectByExample(loanExample)) {
+		for (Loan loan : loanCriteria.listLent()) {
 			borrowerByEquipment.put(loan.getEquipmentId(), loan.getUserId());
 		}
 		EquipmentSearchCondition condition = new EquipmentSearchCondition();
@@ -75,15 +72,15 @@ public class EquipmentManagementSearchItemServiceImpl implements EquipmentManage
 			String pattern = "%" + escapeLike(serviceInDto.getKeyword()) + "%";
 			condition.setKeywordPattern(pattern);
 			// 借用者の氏名で探す：氏名にキーワードを含むユーザが借りている備品のID
-			Set<Long> userIds = Set.copyOf(userCustomMapper.selectIdsByNameContaining(pattern));
+			Set<Long> userIds = Set.copyOf(userCriteria.listIdsByNameContainingIncludingDeleted(pattern));
 			condition.setKeywordEquipmentIds(borrowerByEquipment.entrySet().stream()
 					.filter(entry -> userIds.contains(entry.getValue()))
 					.map(Map.Entry::getKey)
 					.toList());
 		}
-		long totalCount = equipmentCustomMapper.countBySearch(condition);
+		long totalCount = equipmentCriteria.countBySearch(condition);
 		int totalPages = (int) ((totalCount + PAGE_SIZE - 1) / PAGE_SIZE);
-		List<Equipment> rows = totalCount == 0 ? List.of() : equipmentCustomMapper.selectBySearch(condition);
+		List<Equipment> rows = totalCount == 0 ? List.of() : equipmentCriteria.listBySearch(condition);
 		List<EquipmentManagementSearchItemRestOutDto.Item> items = equipmentSummaryAssembler
 				.toSummaries(rows, borrowerByEquipment).stream()
 				.map(EquipmentManagementSearchItemRestOutDto.Item::from)

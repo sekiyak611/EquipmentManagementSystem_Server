@@ -19,9 +19,8 @@ import jp.co.highjunk.equipment.common.passwordlink.PasswordChangedNotifier;
 import jp.co.highjunk.equipment.common.security.AccountLockNotifier;
 import jp.co.highjunk.equipment.common.security.LoginFailureRecorder;
 import jp.co.highjunk.equipment.common.security.LoginRememberMe;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.UserCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -35,9 +34,7 @@ public class AuthUpdatePasswordServiceImpl implements AuthUpdatePasswordService 
 
 	private static final Logger log = LoggerFactory.getLogger(AuthUpdatePasswordServiceImpl.class);
 
-	private final UserMapper userMapper;
-
-	private final UserCustomMapper userCustomMapper;
+	private final UserCriteria userCriteria;
 
 	private final AuthUpdatePasswordValidator validator;
 
@@ -55,8 +52,8 @@ public class AuthUpdatePasswordServiceImpl implements AuthUpdatePasswordService 
 
 	@Override
 	public void update(AuthUpdatePasswordServiceInDto serviceInDto) {
-		User user = userMapper.selectByPrimaryKey(serviceInDto.getUserId());
-		if (user == null || user.getDeletedAt() != null) {
+		User user = userCriteria.findById(serviceInDto.getUserId());
+		if (user == null) {
 			// ログイン状態の読み直しで、削除されたユーザはログアウトになっているので、ふつうは来ない
 			throw new UnauthorizedException(ApiMessages.UNAUTHORIZED);
 		}
@@ -77,7 +74,7 @@ public class AuthUpdatePasswordServiceImpl implements AuthUpdatePasswordService 
 
 		LocalDateTime now = LocalDateTime.now(clock);
 		// session_valid_after は秒までにそろえて入れる（A-06 の12章 No.1）。読んだあとに変わっていたら、書き換えない
-		int updated = userCustomMapper.changePassword(user.getId(), user.getPasswordHash(),
+		int updated = userCriteria.changePassword(user.getId(), user.getPasswordHash(),
 				passwordEncoder.encode(serviceInDto.getPassword()), now.truncatedTo(ChronoUnit.SECONDS), now);
 		if (updated != 1) {
 			log.warn("パスワードを変更できませんでした（読んだあとにパスワードが変わった userId={}）", user.getId());

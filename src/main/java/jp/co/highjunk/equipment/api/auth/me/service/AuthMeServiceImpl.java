@@ -1,16 +1,13 @@
 package jp.co.highjunk.equipment.api.auth.me.service;
 
-import java.util.List;
-
 import org.springframework.stereotype.Service;
 
 import jp.co.highjunk.equipment.api.auth.me.model.AuthMeRestOutDto;
 import jp.co.highjunk.equipment.common.error.ApiMessages;
 import jp.co.highjunk.equipment.common.error.UnauthorizedException;
 import jp.co.highjunk.equipment.common.security.LoginUserInfoAssembler;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -21,18 +18,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AuthMeServiceImpl implements AuthMeService {
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	private final LoginUserInfoAssembler loginUserInfoAssembler;
 
 	@Override
 	public AuthMeRestOutDto me(AuthMeServiceInDto serviceInDto) {
-		UserExample example = new UserExample();
-		example.createCriteria().andIdEqualTo(serviceInDto.getLoginUserId()).andDeletedAtIsNull();
-		List<User> users = userMapper.selectByExample(example);
-		if (users.isEmpty()) {
+		User user = userCriteria.findById(serviceInDto.getLoginUserId());
+		if (user == null) {
 			throw new UnauthorizedException(ApiMessages.UNAUTHORIZED);
 		}
-		return AuthMeRestOutDto.from(loginUserInfoAssembler.assemble(users.get(0)));
+		return AuthMeRestOutDto.from(loginUserInfoAssembler.assemble(user));
 	}
 }

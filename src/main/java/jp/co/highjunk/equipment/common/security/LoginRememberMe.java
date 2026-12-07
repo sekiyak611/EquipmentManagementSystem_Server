@@ -22,8 +22,8 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jp.co.highjunk.equipment.common.config.AppProperties;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
 
 /**
  * 「ログインしたままにする」（60日間）を、業務から使いやすい形にする部品（詳細設計 common.md 3.17）。
@@ -51,7 +51,7 @@ public class LoginRememberMe {
 
 	private final RememberMeUserDetailsService userDetailsService;
 
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	/** 今の時刻は、時計（Clock）から取る（CLAUDE.md 5章。テストで止められる） */
 	private final Clock clock;
@@ -60,11 +60,11 @@ public class LoginRememberMe {
 	private final ConcurrentMap<String, Rotation> rotations = new ConcurrentHashMap<>();
 
 	public LoginRememberMe(RememberMeTokenRepository tokenRepository, RememberMeUserDetailsService userDetailsService,
-			UserMapper userMapper, AppProperties appProperties, Clock clock,
+			UserCriteria userCriteria, AppProperties appProperties, Clock clock,
 			@Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie) {
 		this.tokenRepository = tokenRepository;
 		this.userDetailsService = userDetailsService;
-		this.userMapper = userMapper;
+		this.userCriteria = userCriteria;
 		this.clock = clock;
 		// key は、Spring Security がログイン状態の印に付ける値（ここでは使い道がない。起動のたびに変えてよい）
 		this.services = new PerDeviceRememberMeServices(UUID.randomUUID().toString(), userDetailsService,
@@ -79,7 +79,7 @@ public class LoginRememberMe {
 
 	/** この端末を「ログインしたまま」にする。クッキーを渡し、persistent_logins に1行作る。 */
 	public void remember(long userId, HttpServletRequest request, HttpServletResponse response) {
-		User user = userMapper.selectByPrimaryKey(userId);
+		User user = userCriteria.findById(userId);
 		if (user == null) {
 			return;
 		}

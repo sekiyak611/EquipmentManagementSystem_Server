@@ -2,8 +2,8 @@ package jp.co.highjunk.equipment.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.mapper.custom.LoanCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -12,15 +12,15 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LoanNotReturnedCheck implements ConstraintValidator<LoanNotReturned, LoanNotReturned.Target> {
 
-	private final LoanCustomMapper loanCustomMapper;
+	private final LoanCriteria loanCriteria;
 
 	@Override
 	public boolean isValid(LoanNotReturned.Target target, ConstraintValidatorContext context) {
 		if (target == null || target.getLoanId() == null) {
 			return true;
 		}
-		Loan loan = loanCustomMapper.selectByIdForUpdate(target.getLoanId());
-		if (loan == null || loan.getDeletedAt() != null) {
+		Loan loan = loanCriteria.findByIdForUpdate(target.getLoanId());
+		if (loan == null) {
 			return true;
 		}
 		return loan.getReturnedOn() == null;

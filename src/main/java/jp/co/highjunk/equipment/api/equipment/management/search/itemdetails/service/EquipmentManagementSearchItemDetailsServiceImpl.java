@@ -17,16 +17,12 @@ import jp.co.highjunk.equipment.common.equipment.EquipmentSummary;
 import jp.co.highjunk.equipment.common.equipment.EquipmentSummaryAssembler;
 import jp.co.highjunk.equipment.common.error.NotFoundException;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
+import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
-import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
 import jp.co.highjunk.equipment.dao.entity.Loan;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
 import jp.co.highjunk.equipment.dao.entity.User;
-import jp.co.highjunk.equipment.dao.entity.UserExample;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
-import jp.co.highjunk.equipment.dao.mapper.UserMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.LoanCustomMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -45,13 +41,11 @@ public class EquipmentManagementSearchItemDetailsServiceImpl implements Equipmen
 
 	private final ServiceInDtoChecker serviceInDtoChecker;
 
-	private final EquipmentMapper equipmentMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
-	private final LoanMapper loanMapper;
+	private final LoanCriteria loanCriteria;
 
-	private final LoanCustomMapper loanCustomMapper;
-
-	private final UserMapper userMapper;
+	private final UserCriteria userCriteria;
 
 	private final EquipmentSummaryAssembler equipmentSummaryAssembler;
 
@@ -64,26 +58,21 @@ public class EquipmentManagementSearchItemDetailsServiceImpl implements Equipmen
 		serviceInDtoChecker.check(serviceInDto);
 
 		// 備品の行（7章の No.2）
-		EquipmentExample equipmentExample = new EquipmentExample();
-		equipmentExample.createCriteria().andIdEqualTo(serviceInDto.getId()).andDeletedAtIsNull();
-		List<Equipment> equipmentRows = equipmentMapper.selectByExample(equipmentExample);
-		if (equipmentRows.isEmpty()) {
+		Equipment row = equipmentCriteria.findById(serviceInDto.getId());
+		if (row == null) {
 			// 確かめたあとに読めないことは、同じまとまりの中では起きない。起きたら見つからない扱いにする
 			throw new NotFoundException();
 		}
-		Equipment row = equipmentRows.get(0);
 
 		// 今の貸出（返却日が空で、取り消されていない行。0〜1件。7章の No.3）。履歴の並びに頼らず、直接読む（12章の No.9）
-		LoanExample currentLoanExample = new LoanExample();
-		currentLoanExample.createCriteria().andEquipmentIdEqualTo(row.getId()).andReturnedOnIsNull().andDeletedAtIsNull();
 		Map<Long, Long> borrowerByEquipment = new HashMap<>();
-		for (Loan loan : loanMapper.selectByExample(currentLoanExample)) {
+		for (Loan loan : loanCriteria.listLentByEquipmentId(row.getId())) {
 			borrowerByEquipment.put(loan.getEquipmentId(), loan.getUserId());
 		}
 		EquipmentSummary summary = equipmentSummaryAssembler.toSummaries(List.of(row), borrowerByEquipment).get(0);
 
 		// 貸出履歴の最新5件（7章の No.4）と、借用者の氏名（まとめて1回で読む。削除済みのユーザも読む。7章の No.6）
-		List<Loan> history = loanCustomMapper.selectLatestByEquipmentId(row.getId(), HISTORY_SIZE);
+		List<Loan> history = loanCriteria.listLatestByEquipmentId(row.getId(), HISTORY_SIZE);
 		Map<Long, String> userNames = userNames(history);
 		List<EquipmentManagementSearchItemDetailsRestOutDto.LoanHistory> loans = history.stream()
 				.map(loan -> new EquipmentManagementSearchItemDetailsRestOutDto.LoanHistory(loan.getId(),
@@ -108,8 +97,6 @@ public class EquipmentManagementSearchItemDetailsServiceImpl implements Equipmen
 			return Map.of();
 		}
 		Set<Long> userIds = history.stream().map(Loan::getUserId).collect(Collectors.toCollection(LinkedHashSet::new));
-		UserExample example = new UserExample();
-		example.createCriteria().andIdIn(List.copyOf(userIds));
-		return userMapper.selectByExample(example).stream().collect(Collectors.toMap(User::getId, User::getName));
+		return userCriteria.listByIdsIncludingDeleted(userIds).stream().collect(Collectors.toMap(User::getId, User::getName));
 	}
 }

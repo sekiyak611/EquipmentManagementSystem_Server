@@ -10,9 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jp.co.highjunk.equipment.common.error.NotFoundException;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.CategoryCriteria;
 import jp.co.highjunk.equipment.dao.entity.Category;
-import jp.co.highjunk.equipment.dao.entity.CategoryExample;
-import jp.co.highjunk.equipment.dao.mapper.CategoryMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -26,7 +25,7 @@ public class EquipmentCategoryDeleteItemServiceImpl implements EquipmentCategory
 
 	private final ServiceInDtoChecker serviceInDtoChecker;
 
-	private final CategoryMapper categoryMapper;
+	private final CategoryCriteria categoryCriteria;
 
 	private final Clock clock;
 
@@ -37,19 +36,11 @@ public class EquipmentCategoryDeleteItemServiceImpl implements EquipmentCategory
 		serviceInDtoChecker.check(serviceInDto);
 
 		long id = serviceInDto.getId();
-		Category category = categoryMapper.selectByPrimaryKey(id);
+		Category category = categoryCriteria.findById(id);
 		LocalDateTime now = LocalDateTime.now(clock);
-		Category row = new Category();
-		row.setDeletedAt(now);
-		row.setUpdatedAt(now);
-		row.setUpdatedBy(serviceInDto.getLoginUserId());
 		// 消すときも version を1増やす（K-04 の12章の No.1）
-		row.setVersion(category.getVersion() + 1);
-
-		CategoryExample example = new CategoryExample();
-		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
 		// 行を押さえているので、0件にはならない。念のため、0件なら見つからない扱いにする
-		if (categoryMapper.updateByExampleSelective(row, example) == 0) {
+		if (categoryCriteria.markDeleted(id, serviceInDto.getLoginUserId(), category.getVersion() + 1, now) == 0) {
 			throw new NotFoundException();
 		}
 		log.info("種別を削除しました（id={}, name={}）", id, category.getName());

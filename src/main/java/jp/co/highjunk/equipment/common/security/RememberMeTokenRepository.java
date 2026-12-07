@@ -8,9 +8,8 @@ import org.springframework.security.web.authentication.rememberme.PersistentReme
 import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository;
 import org.springframework.stereotype.Component;
 
+import jp.co.highjunk.equipment.dao.criteria.PersistentLoginCriteria;
 import jp.co.highjunk.equipment.dao.entity.PersistentLogin;
-import jp.co.highjunk.equipment.dao.entity.PersistentLoginExample;
-import jp.co.highjunk.equipment.dao.mapper.PersistentLoginMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -22,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RememberMeTokenRepository implements PersistentTokenRepository {
 
-	private final PersistentLoginMapper persistentLoginMapper;
+	private final PersistentLoginCriteria persistentLoginCriteria;
 
 	private final Clock clock;
 
@@ -34,7 +33,7 @@ public class RememberMeTokenRepository implements PersistentTokenRepository {
 		row.setSeries(token.getSeries());
 		row.setToken(token.getTokenValue());
 		row.setLastUsed(toLocalDateTime(token.getDate()));
-		persistentLoginMapper.insert(row);
+		persistentLoginCriteria.insert(row);
 	}
 
 	/** 自動ログインのたびに、合言葉と最後に使った日時を新しくする。 */
@@ -44,13 +43,13 @@ public class RememberMeTokenRepository implements PersistentTokenRepository {
 		row.setSeries(series);
 		row.setToken(tokenValue);
 		row.setLastUsed(toLocalDateTime(lastUsed));
-		persistentLoginMapper.updateByPrimaryKeySelective(row);
+		persistentLoginCriteria.updateBySeries(row);
 	}
 
 	/** 番号の行を読む。なければ null。 */
 	@Override
 	public PersistentRememberMeToken getTokenForSeries(String seriesId) {
-		PersistentLogin row = persistentLoginMapper.selectByPrimaryKey(seriesId);
+		PersistentLogin row = persistentLoginCriteria.findBySeries(seriesId);
 		if (row == null) {
 			return null;
 		}
@@ -61,14 +60,12 @@ public class RememberMeTokenRepository implements PersistentTokenRepository {
 	/** その人の行を、すべて消す（パスワードを変えた・再設定したとき。盗まれたと見たとき）。 */
 	@Override
 	public void removeUserTokens(String username) {
-		PersistentLoginExample example = new PersistentLoginExample();
-		example.createCriteria().andUsernameEqualTo(username);
-		persistentLoginMapper.deleteByExample(example);
+		persistentLoginCriteria.deleteByUsername(username);
 	}
 
 	/** 番号の行を1つだけ消す（ログアウトしたとき。ほかの端末の分は残る）。 */
 	public void removeSeries(String series) {
-		persistentLoginMapper.deleteByPrimaryKey(series);
+		persistentLoginCriteria.deleteBySeries(series);
 	}
 
 	private LocalDateTime toLocalDateTime(Date date) {

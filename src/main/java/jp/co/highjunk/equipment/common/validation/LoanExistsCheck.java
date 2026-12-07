@@ -2,9 +2,7 @@ package jp.co.highjunk.equipment.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import jp.co.highjunk.equipment.dao.entity.LoanExample;
-import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.LoanCustomMapper;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -13,9 +11,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LoanExistsCheck implements ConstraintValidator<LoanExists, Long> {
 
-	private final LoanMapper loanMapper;
-
-	private final LoanCustomMapper loanCustomMapper;
+	private final LoanCriteria loanCriteria;
 
 	private boolean forUpdate;
 
@@ -30,10 +26,8 @@ public class LoanExistsCheck implements ConstraintValidator<LoanExists, Long> {
 			return true;
 		}
 		if (forUpdate) {
-			return loanCustomMapper.selectByIdForUpdate(id) != null;
+			return loanCriteria.findByIdForUpdate(id) != null;
 		}
-		LoanExample example = new LoanExample();
-		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
-		return loanMapper.countByExample(example) > 0;
+		return loanCriteria.existsById(id);
 	}
 }
