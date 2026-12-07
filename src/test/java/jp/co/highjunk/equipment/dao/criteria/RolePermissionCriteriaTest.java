@@ -1,0 +1,34 @@
+package jp.co.highjunk.equipment.dao.criteria;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
+
+/**
+ * RolePermissionCriteria（role_permissions の DB の読み書き）のテスト（詳細設計 criteria.md 4.6）。
+ * 最初のデータ（総務は権限項目 18、一般社員は LOAN_SELF・CONFIRM_SELF の2つ。データ設計 5.3）を使う。
+ */
+@DisplayName("RolePermissionCriteria")
+class RolePermissionCriteriaTest extends CriteriaTestBase {
+
+	@Autowired
+	RolePermissionCriteria rolePermissionCriteria;
+
+	@Test
+	@DisplayName("listPermissionCodesByRoleId：その権限が持つ権限項目のコード（一般社員は2つ、総務は18）")
+	void listPermissionCodesByRoleId() {
+		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(ROLE_EMPLOYEE))
+				.containsExactlyInAnyOrder("LOAN_SELF", "CONFIRM_SELF");
+		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(1L)).hasSize(18);
+	}
+
+	@Test
+	@DisplayName("listPermissionCodesByRoleId：ない権限なら空")
+	void missingRole() {
+		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(999_999_999L)).isEmpty();
+	}
+}
