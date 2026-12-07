@@ -24,6 +24,7 @@ paths:
 | api.user | G-01〜G-07、I-01 |
 | api.role | H-01〜H-06 |
 | batch.reminder | Slack 催促の定期実行（API ではない処理） |
+| dao.criteria | DB の読み書き（条件を絞って読む・書き換える）。テーブルごとに1つ、手で書く `<テーブルの形>Criteria`（例：EquipmentCriteria）。Mapper・Example を使うのは、ここだけ。全 API で共通（詳細設計 common.md 3.22。置き場所を dao.criteria にすることは、2026-12-07 に決めた） |
 | dao.mapper | MyBatis Generator が作る Mapper（テーブルごとに1つ）。全 API で共通 |
 | dao.mapper.custom | 自動で作れない SQL を書く、手で書く Mapper（テーブルごとに1つ。例：EquipmentCustomMapper） |
 | dao.entity.custom | 手で書く Mapper の結果の形のうち、テーブルの1行でないもの（例：種別ごとの備品の数 CategoryEquipmentCount。2026-11-15 に決めた） |
@@ -77,6 +78,7 @@ jp.co.highjunk.equipment
 ├─ batch
 │  └─ reminder/
 ├─ dao
+│  ├─ criteria/        DB の読み書き（手で書く。<テーブルの形>Criteria）
 │  ├─ mapper/          MyBatis Generator が作る Mapper
 │  │  └─ custom/       手で書く Mapper
 │  └─ entity/          テーブルの1行の形と Example
@@ -102,9 +104,9 @@ jp.co.highjunk.equipment
 - 2つ以上の API で使う処理と、API でない処理は、common に置く（4.1）。API でない処理のクラスは、役目を表す名前にする（例：ログイン中の人の情報を読み直す LoginUserRefresher）。
 - 確かめることは、次の3つに分ける。
   - RestInDto：画面設計のとおりの形式のチェック（受け取った値だけで分かるもの。必須、文字数、形式、数の範囲など）。`@NotBlank`・`@Size` などのアノテーションで書き、Controller の引数に `@Valid` を付けて確かめる（Bean Validation＝アノテーションで値を確かめる仕組み）。
-  - ServiceInDto：DB との整合性と Enum のチェック（例：同じ名前の種別がもうある、使われている種別は消せない、すでに貸し出されている、その人が操作してよい対象か）。自作のチェック用アノテーション（`ConstraintValidator`＝自作のチェックの中身を書くための Bean Validation の仕組み。Mapper を読める）で書き、common.validation に置く（4.1）。新しく足すときは、common の変更として2人で相談する（9章）。ServiceImpl の `@Transactional` の中で、Bean Validation で確かめる（確かめてから書き換えるまでを1つのまとまりにするため）。受け取った値だけで、DB と照らせば確かめられるもの（ある・重なる・version・使われている・Enum など）はここに書く。
-  - ServiceInDto のチェックは、読むだけにする（Mapper の取得・数える処理だけを使う）。書き換えは ServiceImpl で行う。
-  - Validator：業務チェックのうち、ServiceImpl が読んだ・計算した値が要るもの（例：貸出の期間の重なり、その人が借りている備品か。2026-11-15 に決めた）。`validator.<頭>Validator`（`@Component`）に書き、ServiceImpl が `validator.<頭>ValidatorDto` に値を入れて、`@Transactional` の中で、書き換えの前に呼ぶ。守れなければ、その場で common.error の例外（NotFoundException・ConflictException・BusinessRuleException・FieldErrorException など）を投げる。読むだけ（Mapper の取得・数える処理だけ）で、書き換えない。Controller からは呼ばない。業務チェックがない API では作らない。
+  - ServiceInDto：DB との整合性と Enum のチェック（例：同じ名前の種別がもうある、使われている種別は消せない、すでに貸し出されている、その人が操作してよい対象か）。自作のチェック用アノテーション（`ConstraintValidator`＝自作のチェックの中身を書くための Bean Validation の仕組み。Criteria クラスを呼んで読める）で書き、common.validation に置く（4.1）。新しく足すときは、common の変更として2人で相談する（9章）。ServiceImpl の `@Transactional` の中で、Bean Validation で確かめる（確かめてから書き換えるまでを1つのまとまりにするため）。受け取った値だけで、DB と照らせば確かめられるもの（ある・重なる・version・使われている・Enum など）はここに書く。
+  - ServiceInDto のチェックは、読むだけにする（Criteria クラスの find・exists・count だけを使う）。書き換えは ServiceImpl で行う。
+  - Validator：業務チェックのうち、ServiceImpl が読んだ・計算した値が要るもの（例：貸出の期間の重なり、その人が借りている備品か。2026-11-15 に決めた）。`validator.<頭>Validator`（`@Component`）に書き、ServiceImpl が `validator.<頭>ValidatorDto` に値を入れて、`@Transactional` の中で、書き換えの前に呼ぶ。守れなければ、その場で common.error の例外（NotFoundException・ConflictException・BusinessRuleException・FieldErrorException など）を投げる。読むだけ（Criteria クラスの find・exists・count だけ）で、書き換えない。Controller からは呼ばない。業務チェックがない API では作らない。
   - Validator のメソッドは、エラー用の `validateError`（守れなければ、上の例外を投げる）と、警告用の `validateWarning`（警告のコードを集めて、1つ以上あれば、まとめて1つの `common.error.WarningException` を投げる。`warningConfirmed` が true なら、何もせずに戻る）に分ける。必要なメソッドだけを作る。ServiceImpl は、`ServiceInDtoChecker#check` → 値を読む → `validateError` → `validateWarning` → 書き換え、の順に呼ぶ（2026-12-06 に決めた。API設計 2.4.1。すでにある Validator の `validate` は、別の作業で `validateError` に直す）。
   - チェックのメッセージは、画面設計の文のまま。守れないときに返す状態コード（404・409・422 など）と文は、API設計とその API の詳細設計のとおり。ServiceInDto のチェックからの返し方は、次のとおり（2026-11-15 に決めた。お手本は api.equipment.category）。
     - ServiceImpl は、`@Transactional` のメソッドの中で、書き換えの前に `common.validation.ServiceInDtoChecker#check(ServiceInDto)` を呼ぶ。
@@ -112,7 +114,7 @@ jp.co.highjunk.equipment
     - 返し方は、チェック用アノテーションの payload で決める：`ServiceErrorType.NotFound`（404。NotFoundException）、`ServiceErrorType.Forbidden`（403。ForbiddenException。ほかの人の貸出・備品は操作できない。文はアノテーションの message。2026-11-23 に足した）、`ServiceErrorType.Conflict`（409。ConflictException。文はアノテーションの message）、`ServiceErrorType.BusinessRule`（400。BusinessRuleException。errors なし）、payload なし（400。FieldErrorException。errors に入力欄ごとの文。並び順は ServiceInDto の項目の順）。
     - エラー・警告の文は、`src/main/resources/errormessage.properties` に「コード = 文」の形で持ち（エラーは `E` ＋ 5桁、警告は `W` ＋ 5桁。メッセージ一覧 1.1）、チェック用アノテーションの `message()`・例外の message・`WarningException` には、コードを渡してよい。`GlobalExceptionHandler` が `ErrorMessages` で文にして返す（コードはレスポンスに出さない。文を直接渡している今のコードは、そのまま動く。2026-12-06 に決めた。詳細設計 common.md 3.21）。
     - クラスに付けるチェック（2つ以上の項目を見るもの。例：version が同じか、自分を除いて名前が重ならないか）は、アノテーションの中の Target という interface を ServiceInDto が実装して、値を渡す。入力欄のエラーにするときは、誤りを入力欄（項目の名前）に付ける。
-- DB の読み書きは、`dao.mapper` の Mapper で行う。取得の条件は、`dao.entity` の Example の Criteria で組み立てる（例：`example.createCriteria().andDeletedAtIsNull()`）。
+- DB の読み書き（取得も書き換えも）は、`dao.criteria` の Criteria クラス（テーブルごとに1つ。例：`EquipmentCriteria`）に書く。ServiceImpl は、Mapper と Example を直接使わず、Criteria クラスのメソッドを呼ぶ。取得も書き換えも Criteria クラスに入れ、置き場所は dao.criteria にする（ここまでは、2026-12-07 に人が決めた。詳細設計 common.md 3.22）。Validator・Controller・チェック用アノテーション・common の部品にも広げること、メソッドの名前の付け方、`@Transactional` の置き場所、`ArchitectureTest` で禁止することは、AI が足した案で、人の確認がまだ（common.md 10章 No.31）。Criteria クラスの中で、`dao.mapper` の Mapper を呼び、取得の条件は `dao.entity` の Example の Criteria で組み立てる（例：`example.createCriteria().andDeletedAtIsNull()`）。メソッドは必要になったときに足し（足したら相手に伝える）、同じ条件を書き写さず、すでにあるメソッドを使う。メソッドの名前は、`find…`（0〜1件。なければ null）・`list…`・`exists…`・`count…`・`insert…`・`update…`・`markDeleted…`、行を押さえるものは最後に `ForUpdate`・`ForShare`、削除済みも対象にするものは `IncludingDeleted`。`@Transactional` は Criteria クラスに付けず、呼ぶ ServiceImpl に付ける。今ある API は、別の作業で直す（直すまで、`ArchitectureTest` の例外の一覧に入れている）。
 - MyBatis Generator が作ったファイル（`dao.mapper`・`dao.entity` と、その XML）は手で直さない。テーブルが変わったら作り直す。自動で作れない SQL（件数をまとめる SQL など）は、手で書く Mapper を `dao.mapper.custom` に置く（XML は `src/main/resources/jp/co/highjunk/equipment/dao/mapper/custom/`）。手で書く Mapper は、自動で作り直しても消えない。
 - Controller は、Web のセッションを扱う common.security.LoginSession（ログインの開始・終了）だけは、Service を通さずに呼んでよい。業務のルールとデータベースの読み書きは、これまでどおり Service に書く（2026-11-10 に決めた例外。Service に HttpServletRequest を渡さないため。詳細設計 common.md 3.10）。
 - 2つ以上の API で使う業務のルール（4.1の common.calendar・common.passwordlink など）は、common に1つだけ置き、書き写さない。
@@ -142,6 +144,7 @@ jp.co.highjunk.equipment
 | 業務チェック | `validator.<頭>Validator` と、渡す値の `validator.<頭>ValidatorDto`（業務チェックがある API だけ） | EquipmentManagementEntryItemValidator、EquipmentManagementEntryItemValidatorDto（C-03）、AuthLoginValidator（A-01） |
 | 返す値 | `model.<頭>RestOutDto`（あとで変わるかもしれない。2026-11-15） | EquipmentCategorySearchItemRestOutDto |
 | テーブルの形・Mapper・Example | MyBatis Generator が作る。テーブルの形はテーブルの名前の単数形（Server の mybatis-generator/generatorConfig.xml で指定する。2026-11-15 に決めた）、Mapper は `<テーブルの形>Mapper`、Example は `<テーブルの形>Example`。Mapper のメソッドの名前も MyBatis Generator のまま（`selectByExample`・`selectByPrimaryKey`・`countByExample`・`insert`・`updateByPrimaryKey` など）。手で書く Mapper（dao.mapper.custom）は `<テーブルの形>CustomMapper`（テーブルごとに1つ。テーブルを使わない A-08 の HealthCustomMapper だけは例外。2026-11-15 に決めた）。その結果の形でテーブルの1行でないものは、dao.entity.custom に中身が分かる名前で置く（2026-11-15 に決めた） | Category・CategoryMapper・CategoryExample（categories）、Equipment（equipment）、RolePermission（role_permissions）、EquipmentCustomMapper、CategoryEquipmentCount |
+| DB の読み書き | `dao.criteria` の `<テーブルの形>Criteria`（テーブルごとに1つ。4.1） | EquipmentCriteria、LoanCriteria |
 | チェック用アノテーション（common.validation） | 確かめることを表す名前（例：`<対象><状態>`）。中身（ConstraintValidator）は `<アノテーションの名前>Check`（API の `<頭>Validator` と区別するため。2026-11-15 に決めた） | CategoryExists・CategoryExistsCheck、CategoryNameNotDuplicated、CategoryNotInUse |
 | Enum | 意味を表す名前。値は大文字と「_」で、API設計・データ設計の値と同じ文字 | EquipmentStatus.MANAGED（データ設計の管理状態 MANAGED） |
 | テスト（Server） | API のテストは `<頭>ApiTest`（API 1本に1つ）、単体テストは `<テストするクラス>Test`。テストで共通に使う値と道具は、testsupport に、まとまりごとの基底クラス `<まとまりの名前>ApiTestBase`（public abstract）として置き、各 API のテストが継ぐ（API ごとにパッケージが分かれるため。2026-11-15 に決めた） | EquipmentCategorySearchItemApiTest、AuthLoginApiTest、ReminderDateCalculatorTest、testsupport.EquipmentCategoryApiTestBase |

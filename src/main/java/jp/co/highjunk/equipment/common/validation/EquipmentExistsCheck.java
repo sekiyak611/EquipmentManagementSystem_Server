@@ -2,20 +2,17 @@ package jp.co.highjunk.equipment.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
-import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
-import jp.co.highjunk.equipment.dao.mapper.custom.EquipmentCustomMapper;
+import jp.co.highjunk.equipment.dao.criteria.EquipmentCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
  * {@link EquipmentExists} の中身。読むだけ（CLAUDE.md 5章）。
+ * DB の読み取りは、Mapper を直接使わず、EquipmentCriteria を呼ぶ（詳細設計 common.md 3.22）。
  */
 @RequiredArgsConstructor
 public class EquipmentExistsCheck implements ConstraintValidator<EquipmentExists, Long> {
 
-	private final EquipmentMapper equipmentMapper;
-
-	private final EquipmentCustomMapper equipmentCustomMapper;
+	private final EquipmentCriteria equipmentCriteria;
 
 	private boolean forUpdate;
 
@@ -30,10 +27,8 @@ public class EquipmentExistsCheck implements ConstraintValidator<EquipmentExists
 			return true;
 		}
 		if (forUpdate) {
-			return equipmentCustomMapper.selectByIdForUpdate(id) != null;
+			return equipmentCriteria.findByIdForUpdate(id) != null;
 		}
-		EquipmentExample example = new EquipmentExample();
-		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
-		return equipmentMapper.countByExample(example) > 0;
+		return equipmentCriteria.existsById(id);
 	}
 }

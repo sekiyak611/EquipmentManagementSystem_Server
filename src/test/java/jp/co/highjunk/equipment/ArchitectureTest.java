@@ -107,6 +107,72 @@ class ArchitectureTest {
 			noClasses().that().resideInAPackage("..controller..").should().dependOnClassesThat().haveSimpleNameEndingWith("ServiceImpl").check(classes);
 			noClasses().that().resideInAPackage("..controller..").should().dependOnClassesThat().resideInAPackage(BASE + ".dao..").check(classes);
 		}
+
+		/**
+		 * DB の読み書きは、dao.criteria の Criteria クラスだけが、Mapper と Example を使って行う（詳細設計 common.md 3.22。2026-12-07 に決めた）。
+		 * ほかのクラスは、Mapper・Example を直接使わず、Criteria クラスを呼ぶ。
+		 * 例外：まだ Criteria クラスに直していないクラス（別の作業で直す）。直すたびに、この一覧から外す。増やさない。
+		 * common.config.MyBatisConfig は、Mapper の置き場所を指定する設定（@MapperScan）なので、直し終わっても外さない。
+		 */
+		private static final java.util.Set<String> MAPPER_DIRECT_USERS = java.util.Set.of(
+				BASE + ".common.config.MyBatisConfig",
+				BASE + ".api.auth.login.service.AuthLoginServiceImpl",
+				BASE + ".api.auth.me.service.AuthMeServiceImpl",
+				BASE + ".api.auth.passwordresetrequests.service.AuthPasswordResetRequestsLinkIssuer",
+				BASE + ".api.auth.passwordresetrequests.service.AuthPasswordResetRequestsServiceImpl",
+				BASE + ".api.auth.passwordtokens.use.service.AuthPasswordTokensUsePasswordSetter",
+				BASE + ".api.auth.update.password.service.AuthUpdatePasswordServiceImpl",
+				BASE + ".api.equipment.category.delete.item.service.EquipmentCategoryDeleteItemServiceImpl",
+				BASE + ".api.equipment.category.entry.item.service.EquipmentCategoryEntryItemServiceImpl",
+				BASE + ".api.equipment.category.search.item.service.EquipmentCategorySearchItemServiceImpl",
+				BASE + ".api.equipment.category.update.item.service.EquipmentCategoryUpdateItemServiceImpl",
+				BASE + ".api.equipment.management.entry.item.service.EquipmentManagementEntryItemServiceImpl",
+				BASE + ".api.equipment.management.search.item.service.EquipmentManagementSearchItemServiceImpl",
+				BASE + ".api.equipment.management.search.itemdetails.service.EquipmentManagementSearchItemDetailsServiceImpl",
+				BASE + ".api.equipment.management.update.confirmationitem.service.EquipmentManagementUpdateConfirmationItemServiceImpl",
+				BASE + ".api.equipment.mine.update.item.service.EquipmentMineUpdateItemServiceImpl",
+				BASE + ".api.equipment.mine.update.returnitem.service.EquipmentMineUpdateReturnItemServiceImpl",
+				BASE + ".api.health.service.HealthServiceImpl",
+				BASE + ".api.role.search.itemdetails.service.RoleSearchItemDetailsServiceImpl",
+				BASE + ".api.user.search.item.service.UserSearchItemServiceImpl",
+				BASE + ".api.user.search.itemlist.service.UserSearchItemListServiceImpl",
+				BASE + ".common.calendar.HolidayCalendar",
+				BASE + ".common.equipment.EquipmentSummaryAssembler",
+				BASE + ".common.equipment.MyLoanListAssembler",
+				BASE + ".common.passwordlink.PasswordLinkIssuer",
+				BASE + ".common.passwordlink.PasswordLinkTestSupportService",
+				BASE + ".common.passwordlink.PasswordLinkVerifier",
+				BASE + ".common.security.LoginFailureRecorder",
+				BASE + ".common.security.LoginRememberMe",
+				BASE + ".common.security.LoginUserInfoAssembler",
+				BASE + ".common.security.LoginUserRefresherImpl",
+				BASE + ".common.security.RememberMeTokenRepository",
+				BASE + ".common.security.RememberMeUserDetailsService",
+				BASE + ".common.validation.CategoryExistsCheck",
+				BASE + ".common.validation.CategoryInitialNotDuplicatedCheck",
+				BASE + ".common.validation.CategoryNameNotDuplicatedCheck",
+				BASE + ".common.validation.CategoryNotInUseCheck",
+				BASE + ".common.validation.CategoryVersionMatchesCheck",
+				BASE + ".common.validation.EquipmentManagedCheck",
+				BASE + ".common.validation.EquipmentManagementNoNotDuplicatedCheck",
+				BASE + ".common.validation.LoanBorrowedBySelfCheck",
+				BASE + ".common.validation.LoanEquipmentManagedCheck",
+				BASE + ".common.validation.LoanExistsCheck",
+				BASE + ".common.validation.LoanNotReturnedCheck",
+				BASE + ".common.validation.RoleExistsCheck"
+		);
+
+		@Test
+		@DisplayName("Mapper と Example は、dao.criteria のほかから使わない（例外は、MAPPER_DIRECT_USERS だけ。まだ直していないもの）")
+		void onlyCriteriaUsesMapper() {
+			noClasses().that().resideOutsideOfPackage(BASE + ".dao..")
+					.and(DescribedPredicate.describe("例外の一覧にない",
+							(JavaClass c) -> !MAPPER_DIRECT_USERS.contains(c.getName().split(Pattern.quote("$"))[0])))
+					.should().dependOnClassesThat(DescribedPredicate.describe("Mapper か Example", (JavaClass t) ->
+							t.getPackageName().startsWith(BASE + ".dao.mapper")
+									|| (t.getPackageName().equals(BASE + ".dao.entity") && t.getSimpleName().endsWith("Example"))))
+					.check(classes);
+		}
 	}
 
 	@Nested
