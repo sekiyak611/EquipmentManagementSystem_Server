@@ -32,7 +32,7 @@ public class EquipmentCategoryDeleteItemServiceImpl implements EquipmentCategory
 	@Override
 	@Transactional
 	public void delete(EquipmentCategoryDeleteItemServiceInDto serviceInDto) {
-		// 種別の行を押さえてから（FOR UPDATE）備品を数える（FOR SHARE）ので、確かめから消すまでの間に、その種別の備品を足されない（K-04 の8章）
+		// 種別の行を押さえてから（FOR UPDATE）備品を普通の読み方で数える（ロックなし）ので、確かめから消すまでの間に、その種別の備品を足されない（K-04 の8章）
 		serviceInDtoChecker.check(serviceInDto);
 
 		long id = serviceInDto.getId();

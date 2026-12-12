@@ -47,7 +47,7 @@ public class AuthPasswordTokensUsePasswordSetter {
 	private final Clock clock;
 
 	/**
-	 * パスワードを決める。確かめの順番：合言葉 → パスワード（Validator）→ リンクを使用済みに → パスワードを変える。
+	 * パスワードを決める。確かめの順番：合言葉 → パスワード（Validator）→ ユーザの行を押さえる → リンクを使用済みに → パスワードを変える。
 	 * パスワードで断られたときは、リンクを使用済みにしない（同じリンクで、もう一度決められる）。
 	 *
 	 * @throws BusinessRuleException 合言葉が使えないとき・同時にほかで使われたとき（400）
@@ -57,6 +57,12 @@ public class AuthPasswordTokensUsePasswordSetter {
 		VerifiedPasswordLink link = verifier.verify(token);
 		User user = link.getUser();
 		validator.validate(new AuthPasswordTokensUseValidatorDto(user.getEmail(), password));
+
+		// ユーザの行を先に押さえる。A-04・A-01・A-07 の失敗の記録と同じ順（ユーザ → パスワード設定用のリンク）にして、
+		// 同じ人への処理と、行を待ち合ってデッドロックにならないようにする（A-06 の4章の 2-2、詳細設計 common.md 3.23 の1）
+		if (userCriteria.findIdByIdForUpdateIncludingDeleted(user.getId()) == null) {
+			throw unusable("ユーザの行がない", user.getId());
+		}
 
 		LocalDateTime now = LocalDateTime.now(clock);
 
