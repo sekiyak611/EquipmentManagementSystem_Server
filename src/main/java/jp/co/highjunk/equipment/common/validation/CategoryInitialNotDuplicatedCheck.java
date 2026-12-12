@@ -22,7 +22,7 @@ public class CategoryInitialNotDuplicatedCheck
 		if (!categoryCriteria.existsByInitial(target.getInitial(), target.getId())) {
 			return true;
 		}
-		CategoryChecks.addFieldViolation(context, "initial");
+		FieldViolations.add(context, "initial");
 		return false;
 	}
 }

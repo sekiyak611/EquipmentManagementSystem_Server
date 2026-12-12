@@ -5,7 +5,6 @@ import java.util.List;
 
 import org.springframework.dao.DuplicateKeyException;
 
-import jakarta.validation.ConstraintValidatorContext;
 import jp.co.highjunk.equipment.common.error.ErrorItem;
 import jp.co.highjunk.equipment.common.error.FieldErrorException;
 
@@ -39,12 +38,5 @@ public final class CategoryChecks {
 			errors.add(ErrorItem.ofField("initial", CategoryInitialNotDuplicated.MESSAGE));
 		}
 		return errors.isEmpty() ? e : new FieldErrorException(errors);
-	}
-
-	/** クラスに付けたチェックの誤りを、入力欄（field）のエラーとして出す。 */
-	static void addFieldViolation(ConstraintValidatorContext context, String field) {
-		context.disableDefaultConstraintViolation();
-		context.buildConstraintViolationWithTemplate(context.getDefaultConstraintMessageTemplate())
-				.addPropertyNode(field).addConstraintViolation();
 	}
 }
