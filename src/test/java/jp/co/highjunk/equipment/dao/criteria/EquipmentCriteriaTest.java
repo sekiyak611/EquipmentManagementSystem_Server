@@ -83,7 +83,7 @@ class EquipmentCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
-	@DisplayName("countByCategoryId・countByCategoryIdForShare：その種別の、削除されていない備品の数。削除済みは数えない")
+	@DisplayName("countByCategoryId：その種別の、削除されていない備品の数。削除済みは数えない")
 	void countByCategoryId() {
 		long category = category("数える種別", "X", null);
 		equipment("EC030", category, null);
@@ -91,9 +91,7 @@ class EquipmentCriteriaTest extends CriteriaTestBase {
 		equipment("EC032", category, NOW);
 
 		assertThat(equipmentCriteria.countByCategoryId(category)).isEqualTo(2);
-		assertThat(equipmentCriteria.countByCategoryIdForShare(category)).isEqualTo(2);
 		assertThat(equipmentCriteria.countByCategoryId(999_999_999L)).isEqualTo(0);
-		assertThat(equipmentCriteria.countByCategoryIdForShare(999_999_999L)).isEqualTo(0);
 	}
 
 	@Test

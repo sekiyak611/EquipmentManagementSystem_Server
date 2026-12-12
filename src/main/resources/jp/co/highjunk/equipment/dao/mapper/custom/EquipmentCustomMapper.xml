@@ -12,15 +12,6 @@
 		GROUP BY category_id
 	</select>
 
-	<!-- K-04：確定したばかりの行も数える読み方（FOR SHARE）。K-04 の8章 -->
-	<select id="countByCategoryIdForShare" resultType="long">
-		SELECT COUNT(*)
-		FROM equipment
-		WHERE category_id = #{categoryId}
-		  AND deleted_at IS NULL
-		FOR SHARE
-	</select>
-
 	<!-- C-06：確かめてから書き換えるまで、行を押さえる -->
 	<select id="selectByIdForUpdate" resultType="jp.co.highjunk.equipment.dao.entity.Equipment">
 		SELECT id, management_no, category_id, maker, model, serial_no, size, resolution, height_adjustable, pivot,

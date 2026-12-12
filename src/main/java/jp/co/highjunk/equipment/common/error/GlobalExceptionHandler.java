@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -113,6 +114,17 @@ public class GlobalExceptionHandler {
 	}
 
 	/**
+	 * データベースが、デッドロック（ほかの人の操作と、行を待ち合って動けなくなること）で、この処理をやめた。
+	 * デッドロックは、起きないように作る決まり（詳細設計 common.md 3.23）なので、起きたら設計の見落とし。
+	 * 再試行はせず、503 と専用の文で返し、詳しい中身は、見つけて直せるように ERROR でログに残す（common.md 3.6）。
+	 */
+	@ExceptionHandler(DeadlockLoserDataAccessException.class)
+	public ResponseEntity<ApiResponse<Void>> handleDeadlock(DeadlockLoserDataAccessException ex) {
+		log.error("デッドロックが起きました（設計の見落とし。行を押さえる順番を見直す。common.md 3.23）", ex);
+		return respond(HttpStatus.SERVICE_UNAVAILABLE, ApiMessages.CONFLICTING_OPERATIONS, null);
+	}
+
+	/**
 	 * 上のどれにも当たらないエラー。
 	 * Springが用意しているエラー（存在しないアドレス、使えない操作の種類など。ErrorResponse の仲間）は、
 	 * 番号はSpringが決めたものを使い、文は番号に合わせる。
@@ -120,6 +132,11 @@ public class GlobalExceptionHandler {
 	 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ApiResponse<Void>> handleOther(Exception ex) {
+		// ServiceInDto のチェック（Bean Validation）の中で起きたデッドロックは、ValidationException に包まれて届くので、原因をたどって探す
+		DeadlockLoserDataAccessException deadlock = findDeadlock(ex);
+		if (deadlock != null) {
+			return handleDeadlock(deadlock);
+		}
 		if (ex instanceof ErrorResponse errorResponse) {
 			HttpStatus status = HttpStatus.resolve(errorResponse.getStatusCode().value());
 			if (status != null && status.is4xxClientError()) {
@@ -133,6 +150,16 @@ public class GlobalExceptionHandler {
 		}
 		log.error("思いがけない不具合が起きました", ex);
 		return respond(HttpStatus.INTERNAL_SERVER_ERROR, ApiMessages.INTERNAL_ERROR, null);
+	}
+
+	/** 例外とその原因（cause）の鎖の中から、DeadlockLoserDataAccessException を探す。なければ null。 */
+	private static DeadlockLoserDataAccessException findDeadlock(Throwable ex) {
+		for (Throwable t = ex; t != null; t = t.getCause() == t ? null : t.getCause()) {
+			if (t instanceof DeadlockLoserDataAccessException deadlock) {
+				return deadlock;
+			}
+		}
+		return null;
 	}
 
 	private ResponseEntity<ApiResponse<Void>> respond(HttpStatus status, String message, List<ErrorItem> errors) {

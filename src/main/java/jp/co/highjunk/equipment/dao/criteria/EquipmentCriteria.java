@@ -72,16 +72,11 @@ public class EquipmentCriteria {
 		return equipmentMapper.insertSelective(row);
 	}
 
-	/** その種別の、削除されていない備品の数（行は押さえない普通の読み方。K-03）。 */
+	/** その種別の、削除されていない備品の数（行は押さえない普通の読み方。K-03・K-04）。 */
 	public long countByCategoryId(long categoryId) {
 		EquipmentExample example = new EquipmentExample();
 		example.createCriteria().andCategoryIdEqualTo(categoryId).andDeletedAtIsNull();
 		return equipmentMapper.countByExample(example);
-	}
-
-	/** その種別の、削除されていない備品の数。数えた行を共有で押さえる（FOR SHARE。K-04）。 */
-	public long countByCategoryIdForShare(long categoryId) {
-		return equipmentCustomMapper.countByCategoryIdForShare(categoryId);
 	}
 
 	/** 種別ごとの、削除されていない備品の数（K-01。1回で全部の種別の分を読む）。 */

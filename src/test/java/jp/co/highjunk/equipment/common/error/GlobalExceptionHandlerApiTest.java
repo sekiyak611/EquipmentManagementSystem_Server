@@ -167,6 +167,18 @@ class GlobalExceptionHandlerApiTest {
 	}
 
 	@Test
+	@DisplayName("データベースがデッドロックで処理をやめた：500 ではなく 503 と専用の文。詳しい中身は返さない（API設計 v1.8、メッセージ一覧 E00095）")
+	void deadlock() throws Exception {
+		mockMvc.perform(get("/api/test-errors/deadlock"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.message").value("ただいま操作が重なっています。時間をおいて、もう一度お試しください。"))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.errors").doesNotExist())
+				.andExpect(content().string(not(containsString("画面に出してはいけない詳しい中身"))));
+	}
+
+	@Test
 	@DisplayName("必要な権限項目がない：403")
 	void forbidden() throws Exception {
 		mockMvc.perform(get("/api/test-errors/permission"))
