@@ -33,6 +33,9 @@ public final class ApiMessages {
 	/** サーバーの不具合（500） */
 	public static final String INTERNAL_ERROR = "問題が発生しました。時間をおいて、もう一度お試しください。続く場合は総務に連絡してください。";
 
+	/** ほかの人の操作と重なって、データベースが処理をやめた（503。デッドロック。API設計 2.4、メッセージ一覧 E00095） */
+	public static final String CONFLICTING_OPERATIONS = "ただいま操作が重なっています。時間をおいて、もう一度お試しください。";
+
 	/** 動いていない（503。A-08） */
 	public static final String SERVICE_UNAVAILABLE = "現在利用できません。";
 

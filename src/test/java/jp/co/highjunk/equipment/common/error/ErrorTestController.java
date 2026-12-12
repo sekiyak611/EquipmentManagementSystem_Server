@@ -2,6 +2,7 @@ package jp.co.highjunk.equipment.common.error;
 
 import java.util.List;
 
+import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,6 +67,11 @@ class ErrorTestController {
 	@GetMapping("/api/test-errors/unexpected")
 	ApiResponse<Void> unexpected() {
 		throw new IllegalStateException("画面に出してはいけない詳しい中身");
+	}
+
+	@GetMapping("/api/test-errors/deadlock")
+	ApiResponse<Void> deadlock() {
+		throw new DeadlockLoserDataAccessException("画面に出してはいけない詳しい中身", null);
 	}
 
 	@GetMapping("/api/test-errors/permission")
