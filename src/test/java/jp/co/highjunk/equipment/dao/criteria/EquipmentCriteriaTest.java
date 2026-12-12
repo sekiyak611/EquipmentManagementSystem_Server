@@ -171,6 +171,47 @@ class EquipmentCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("updateByIdAndVersion：id と version が合う行だけ、全部の列を書き換えて 1 を返す。version が違う・削除済み・ないIDは 0（例外にしない）。生成列（管理番号の重複防止）は書き換えない")
+	void updateByIdAndVersion() {
+		long active = equipment("EC090", CATEGORY_PC, null);
+		long deleted = equipment("EC091", CATEGORY_PC, NOW);
+		jdbc.update("UPDATE equipment SET note = '古い備考' WHERE id = ?", active);
+		Equipment row = equipmentCriteria.findById(active);
+		row.setMaker("EIZO");
+		row.setNote(null);
+		row.setStatus("MISSING");
+		row.setVersion(1);
+		row.setUpdatedAt(LATER);
+		row.setUpdatedBy(1L);
+
+		assertThat(equipmentCriteria.updateByIdAndVersion(active, 0, row)).isEqualTo(1);
+
+		Equipment saved = equipmentCriteria.findById(active);
+		assertThat(saved.getMaker()).isEqualTo("EIZO");
+		assertThat(saved.getNote()).isNull();
+		assertThat(saved.getStatus()).isEqualTo("MISSING");
+		assertThat(saved.getVersion()).isEqualTo(1);
+		assertThat(saved.getUpdatedAt()).isEqualTo(LATER);
+		assertThat(saved.getManagementNo()).isEqualTo("EC090");
+		assertThat(saved.getCreatedAt()).isEqualTo(NOW);
+		// 同じ version でもう一度：すでに 1 になっているので 0 件。書き換えない
+		row.setMaker("別");
+		assertThat(equipmentCriteria.updateByIdAndVersion(active, 0, row)).isEqualTo(0);
+		assertThat(equipmentCriteria.findById(active).getMaker()).isEqualTo("EIZO");
+		// 削除済み・ないIDは 0 件
+		Equipment deletedRow = new Equipment();
+		deletedRow.setManagementNo("EC091");
+		deletedRow.setCategoryId(CATEGORY_PC);
+		deletedRow.setStatus("MANAGED");
+		deletedRow.setVersion(1);
+		deletedRow.setCreatedAt(NOW);
+		deletedRow.setUpdatedAt(LATER);
+		assertThat(equipmentCriteria.updateByIdAndVersion(deleted, 0, deletedRow)).isEqualTo(0);
+		assertThat(equipmentCriteria.updateByIdAndVersion(999_999_999L, 0, deletedRow)).isEqualTo(0);
+		assertThat(jdbc.queryForObject("SELECT version FROM equipment WHERE id = ?", Integer.class, deleted)).isEqualTo(0);
+	}
+
+	@Test
 	@DisplayName("markDeleted：1 を返して論理削除する。すでに削除済み・ないIDは 0（例外にしない）")
 	void markDeleted() {
 		long id = equipment("EC090", CATEGORY_PC, null);
