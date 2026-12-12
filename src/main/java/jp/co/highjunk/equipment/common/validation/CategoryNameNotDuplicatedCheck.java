@@ -22,7 +22,7 @@ public class CategoryNameNotDuplicatedCheck
 		if (!categoryCriteria.existsByName(target.getName(), target.getId())) {
 			return true;
 		}
-		CategoryChecks.addFieldViolation(context, "name");
+		FieldViolations.add(context, "name");
 		return false;
 	}
 }

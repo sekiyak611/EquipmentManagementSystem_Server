@@ -72,6 +72,20 @@ public class EquipmentCriteria {
 		return equipmentMapper.insertSelective(row);
 	}
 
+	/**
+	 * 備品を変える（C-04。楽観ロック）。画面を開いたときの version と同じで、削除されていない行だけを変える。
+	 * 生成列以外の全部の列を書き換えるので、row は、読んだ行の、変える列だけを書き換えたものを渡す
+	 * （メーカーなどを空にする変更もできるよう、null の列も書く）。
+	 *
+	 * @param version 画面を開いたときの version（今の値）。row には新しい version を入れておく
+	 * @return 書き換えた件数（0 なら、呼ぶ側が 409 にする）
+	 */
+	public int updateByIdAndVersion(long id, int version, Equipment row) {
+		EquipmentExample example = new EquipmentExample();
+		example.createCriteria().andIdEqualTo(id).andVersionEqualTo(version).andDeletedAtIsNull();
+		return equipmentMapper.updateByExample(row, example);
+	}
+
 	/** その種別の、削除されていない備品の数（行は押さえない普通の読み方。K-03・K-04）。 */
 	public long countByCategoryId(long categoryId) {
 		EquipmentExample example = new EquipmentExample();
