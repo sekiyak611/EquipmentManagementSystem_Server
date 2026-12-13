@@ -33,4 +33,11 @@ public class PermissionCriteria {
 		example.setOrderByClause(ORDER_BY);
 		return permissionMapper.selectByExample(example);
 	}
+
+	/** 権限項目を全件（18件）、並び順（sort_order）で読む。条件はない（permissions に deleted_at はない）。 */
+	public List<Permission> listAllOrdered() {
+		PermissionExample example = new PermissionExample();
+		example.setOrderByClause(ORDER_BY);
+		return permissionMapper.selectByExample(example);
+	}
 }
