@@ -11,7 +11,7 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * 開発用のユーザ（db/devdata。詳細設計 common.md 4章）が、本番（prod）の設定では当たらないことのテスト。
+ * 開発用のユーザ（db/devdata）と備品（db/devdata-equipment）が、本番（prod）の設定では当たらないことのテスト（詳細設計 common.md 4章）。
  * 設定ファイルを読んで、Flyway の SQL の置き場所を確かめる。
  */
 class DevDataProfileTest {
@@ -24,10 +24,19 @@ class DevDataProfileTest {
 	}
 
 	@Test
-	@DisplayName("開発（dev）とテスト（test）の設定だけが、db/devdata を足している")
+	@DisplayName("開発（dev）とテスト（test）の設定だけが、db/devdata（開発用のユーザ）を足している")
 	void devAndTestUseDevData() throws Exception {
-		assertThat(locations("application-dev.yml")).isEqualTo("classpath:db/migration,classpath:db/devdata");
+		assertThat(locations("application-dev.yml")).isEqualTo("classpath:db/migration,classpath:db/devdata,classpath:db/devdata-equipment");
 		assertThat(locations("application-test.yml")).isEqualTo("classpath:db/migration,classpath:db/devdata");
+	}
+
+	@Test
+	@DisplayName("開発用の備品（db/devdata-equipment）は、開発（dev）の設定だけが足している（テスト・本番には入らない）")
+	void onlyDevUsesDevEquipment() throws Exception {
+		assertThat(locations("application-dev.yml")).asString().contains("classpath:db/devdata-equipment");
+		assertThat(locations("application-test.yml")).as("テストは、備品が空のデータベースから始める").asString().doesNotContain("devdata-equipment");
+		assertThat(locations("application.yml")).asString().doesNotContain("devdata-equipment");
+		assertThat(locations("application-prod.yml")).as("prod では置き場所を上書きしない").isNull();
 	}
 
 	private static Object locations(String file) throws Exception {
