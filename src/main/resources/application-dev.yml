@@ -5,5 +5,5 @@ spring:
     # connectionTimeZone：データベースとのやり取りを日本時間（+09:00）にそろえる
     url: jdbc:mysql://localhost:3306/equipment_dev?connectionTimeZone=%2B09:00&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8
   flyway:
-    # テーブル（db/migration）に加えて、開発用のユーザ（db/devdata）を入れる（詳細設計 common.md 4章）。本番では入れない
-    locations: classpath:db/migration,classpath:db/devdata
+    # テーブル（db/migration）に加えて、開発用のユーザ（db/devdata）と備品（db/devdata-equipment。テストには入れない）を入れる（詳細設計 common.md 4章）。本番では入れない
+    locations: classpath:db/migration,classpath:db/devdata,classpath:db/devdata-equipment
