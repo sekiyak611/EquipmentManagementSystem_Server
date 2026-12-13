@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import jp.co.highjunk.equipment.common.constant.EquipmentStatus;
 import jp.co.highjunk.equipment.dao.entity.Equipment;
 import jp.co.highjunk.equipment.dao.entity.EquipmentExample;
+import jp.co.highjunk.equipment.dao.entity.custom.AvailableEquipmentSearchCondition;
 import jp.co.highjunk.equipment.dao.entity.custom.CategoryEquipmentCount;
 import jp.co.highjunk.equipment.dao.entity.custom.EquipmentSearchCondition;
 import jp.co.highjunk.equipment.dao.mapper.EquipmentMapper;
@@ -174,5 +175,15 @@ public class EquipmentCriteria {
 			return List.of();
 		}
 		return equipmentCustomMapper.selectBySearch(condition);
+	}
+
+	/** 借りられる（管理中で、貸出中でない）備品の、条件に合う数（B-05）。 */
+	public long countAvailableBySearch(AvailableEquipmentSearchCondition condition) {
+		return equipmentCustomMapper.countAvailableBySearch(condition);
+	}
+
+	/** 借りられる備品を、管理番号の順に、offset 件を飛ばして limit 件まで読む（B-05。id・管理番号・種別・メーカー・モデル・仕様の列だけ入る）。 */
+	public List<Equipment> listAvailableBySearch(AvailableEquipmentSearchCondition condition) {
+		return equipmentCustomMapper.selectAvailableBySearch(condition);
 	}
 }

@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import jp.co.highjunk.equipment.dao.entity.Equipment;
+import jp.co.highjunk.equipment.dao.entity.custom.AvailableEquipmentSearchCondition;
 import jp.co.highjunk.equipment.dao.entity.custom.CategoryEquipmentCount;
 import jp.co.highjunk.equipment.dao.entity.custom.EquipmentSearchCondition;
 
@@ -51,4 +52,14 @@ public interface EquipmentCustomMapper {
 
 	/** 条件に合う、削除されていない備品を、並び順で limit 件まで読む（C-01 の7章）。 */
 	List<Equipment> selectBySearch(EquipmentSearchCondition condition);
+
+	/**
+	 * 借りられる（管理中で、削除されておらず、貸出中でない）備品の、条件に合う数（B-05 の7章）。
+	 * NOT IN とキーワードの OR（小文字にそろえて比べる）は Example では書けないので、手で書く。C-01 の SQL は、キーワードの対象と
+	 * 返す列が違うので使い回さない（B-05 の12章 No.9）。
+	 */
+	long countAvailableBySearch(AvailableEquipmentSearchCondition condition);
+
+	/** 借りられる備品を、管理番号の順（同じなら ID の順）に、offset 件を飛ばして limit 件まで読む（B-05 の7章）。 */
+	List<Equipment> selectAvailableBySearch(AvailableEquipmentSearchCondition condition);
 }

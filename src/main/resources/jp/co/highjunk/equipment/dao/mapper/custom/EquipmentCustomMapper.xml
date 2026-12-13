@@ -130,4 +130,38 @@
 		</choose>
 		LIMIT #{limit} OFFSET #{offset}
 	</select>
+
+	<!-- B-05：借りられる備品を探す条件（countAvailableBySearch と selectAvailableBySearch で同じ）。
+	     貸出中の備品のID（lentEquipmentIds）は、呼ぶ側が先に読んで渡す（JOIN・サブクエリを使わない） -->
+	<sql id="availableWhere">
+		WHERE deleted_at IS NULL
+		  AND status = 'MANAGED'
+		<if test="lentEquipmentIds != null and !lentEquipmentIds.isEmpty()">
+		  AND id NOT IN
+		  <foreach collection="lentEquipmentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+		</if>
+		<if test="categoryId != null">
+		  AND category_id = #{categoryId}
+		</if>
+		<!-- キーワード：管理番号・メーカー・モデル。小文字にそろえて比べる（データ設計 2章） -->
+		<if test="keywordPattern != null">
+		  AND (LOWER(management_no) LIKE #{keywordPattern} ESCAPE '!'
+		    OR LOWER(maker) LIKE #{keywordPattern} ESCAPE '!'
+		    OR LOWER(model) LIKE #{keywordPattern} ESCAPE '!')
+		</if>
+	</sql>
+
+	<select id="countAvailableBySearch" resultType="long">
+		SELECT COUNT(*)
+		FROM equipment
+		<include refid="availableWhere" />
+	</select>
+
+	<select id="selectAvailableBySearch" resultType="jp.co.highjunk.equipment.dao.entity.Equipment">
+		SELECT id, management_no, category_id, maker, model, size, resolution, height_adjustable, pivot
+		FROM equipment
+		<include refid="availableWhere" />
+		ORDER BY management_no ASC, id ASC
+		LIMIT #{limit} OFFSET #{offset}
+	</select>
 </mapper>
