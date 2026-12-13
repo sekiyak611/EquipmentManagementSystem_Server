@@ -1,6 +1,7 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -9,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 
 import jp.co.highjunk.equipment.dao.entity.Loan;
 import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
@@ -159,5 +161,60 @@ class LoanCriteriaTest extends CriteriaTestBase {
 		assertThat(loanCriteria.findById(id).getMemo()).isEqualTo("返しました");
 		assertThat(loanCriteria.countLentByEquipmentId(equipment)).isEqualTo(0);
 		assertThat(loan(equipment, borrower, null, null)).isPositive();
+	}
+
+	@Test
+	@DisplayName("insert：1 を返し、作った id が row に入る。version は初期値 0、active_equipment_id は自動で備品の ID になる。貸出中の備品にもう1行足すと、DuplicateKeyException（uk_loans_active_equipment_id）がそのまま通る")
+	void insert() {
+		prepare();
+		long equipment = equipment("LC080", CATEGORY_PC, null);
+		Loan row = newLoan(equipment, LocalDate.of(2026, 12, 20));
+
+		assertThat(loanCriteria.insert(row)).isEqualTo(1);
+		assertThat(row.getId()).isNotNull();
+		Loan saved = loanCriteria.findById(row.getId());
+		assertThat(saved.getEquipmentId()).isEqualTo(equipment);
+		assertThat(saved.getUserId()).isEqualTo(borrower);
+		assertThat(saved.getLentOn()).isEqualTo(LocalDate.of(2026, 12, 7));
+		assertThat(saved.getDueOn()).isEqualTo(LocalDate.of(2026, 12, 20));
+		assertThat(saved.getReturnedOn()).isNull();
+		assertThat(saved.getMemo()).isNull();
+		assertThat(saved.getVersion()).isEqualTo(0);
+		assertThat(saved.getActiveEquipmentId()).isEqualTo(equipment);
+		assertThat(saved.getCreatedBy()).isEqualTo(borrower);
+		assertThat(saved.getUpdatedBy()).isEqualTo(borrower);
+		assertThat(loanCriteria.countLentByEquipmentId(equipment)).isEqualTo(1);
+
+		assertThatThrownBy(() -> loanCriteria.insert(newLoan(equipment, null))).isInstanceOf(DuplicateKeyException.class)
+				.hasMessageContaining("uk_loans_active_equipment_id");
+	}
+
+	@Test
+	@DisplayName("insert：返却済み・取り消し済みの貸出履歴がある備品には、また足せる。返却予定日がなくてもよい")
+	void insertAfterReturnedOrCancelled() {
+		prepare();
+		long returned = equipment("LC081", CATEGORY_PC, null);
+		loan(returned, borrower, RETURNED_ON, null);
+		assertThat(loanCriteria.insert(newLoan(returned, null))).isEqualTo(1);
+		assertThat(loanCriteria.findById(loanCriteria.listLentByEquipmentId(returned).get(0).getId()).getDueOn())
+				.isNull();
+
+		long cancelled = equipment("LC082", CATEGORY_PC, null);
+		loan(cancelled, borrower, null, NOW);
+		assertThat(loanCriteria.insert(newLoan(cancelled, null))).isEqualTo(1);
+		assertThat(loanCriteria.countLentByEquipmentId(cancelled)).isEqualTo(1);
+	}
+
+	private Loan newLoan(long equipmentId, LocalDate dueOn) {
+		Loan row = new Loan();
+		row.setEquipmentId(equipmentId);
+		row.setUserId(borrower);
+		row.setLentOn(LocalDate.of(2026, 12, 7));
+		row.setDueOn(dueOn);
+		row.setCreatedAt(NOW);
+		row.setCreatedBy(borrower);
+		row.setUpdatedAt(NOW);
+		row.setUpdatedBy(borrower);
+		return row;
 	}
 }
