@@ -148,6 +148,10 @@ tasks.named('test') {
 jacoco {
 	toolVersion = '0.8.13'
 }
+// lombok.config を変えたとき、Java を作り直す（Lombok の印が付かない古いクラスのまま測らないため）
+tasks.named('compileJava') {
+	inputs.file('lombok.config')
+}
 tasks.named('test') {
 	finalizedBy tasks.named('jacocoTestReport')
 }
