@@ -37,6 +37,7 @@
 | サーバーを起動する（開発用の設定） | `.\gradlew.bat bootRun`（Eclipse なら、EquipmentApplication を右クリック →「実行」→「Spring Boot アプリケーション」） |
 | 動いているか確かめる | ブラウザで http://localhost:8080/api/health を開く |
 | サーバーのテスト | `.\gradlew.bat test`（結果は build/reports/tests/test/index.html） |
+| カバレッジ率を見る | `.\gradlew.bat test` のあとに、自動で測る（JaCoCo。ZPOP-457）。build/reports/jacoco/test/html/index.html を開く。機能ごとの見方は、Document の internaldesign/テスト方針.md 4章 |
 | テーブルを作る・変える | サーバーを起動すると Flyway が自動で反映する |
 | dao.mapper・dao.entity を作り直す（MyBatis Generator） | テーブルを変えたら、先に bootRun で開発用のデータベースに反映してから `.\gradlew.bat mybatisGenerator`。設定は mybatis-generator/generatorConfig.xml。作り直すときは2人で相談する（共通の決まり 9章） |
 

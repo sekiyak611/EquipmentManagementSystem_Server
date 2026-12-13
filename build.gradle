@@ -4,6 +4,8 @@ plugins {
 	id 'java'
 	id 'org.springframework.boot' version '4.1.2'
 	id 'io.spring.dependency-management' version '1.1.7'
+	// テストのカバレッジ率（テストが通った行・分岐の割合）を測る（Gradle に付いている jacoco プラグイン。CLAUDE.md 3章。単体テストの証跡に書く数字を測るため）
+	id 'jacoco'
 }
 
 group = 'jp.co.highjunk'
@@ -136,4 +138,27 @@ tasks.named('test') {
 	systemProperty 'spring.profiles.active', 'test'
 	// 同じデータベースを使うので、テストは1つずつ順番に動かす（docs/テスト方針.md 4章）
 	maxParallelForks = 1
+}
+
+// カバレッジ率の測り方（Document の internaldesign/テスト方針.md 4章）。
+// .\gradlew.bat test のあとに、自動で build/reports/jacoco/test/html/index.html と jacocoTestReport.xml が作られる。
+// 機能ごとの数字は、HTML のパッケージの一覧（例：jp.co.highjunk.equipment.api.equipment.mine.search.availableitem.service）で見る。
+// 測る対象から、MyBatis Generator が作ったファイル（dao.entity・dao.mapper の直下。手で直さないもの）を外す。
+// Lombok が作ったコード（ゲッターなど）は、lombok.config で外している
+jacoco {
+	toolVersion = '0.8.13'
+}
+tasks.named('test') {
+	finalizedBy tasks.named('jacocoTestReport')
+}
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test')
+	reports {
+		xml.required = true
+		html.required = true
+		csv.required = false
+	}
+	classDirectories.setFrom(files(classDirectories.files.collect {
+		fileTree(dir: it, exclude: ['**/dao/entity/*.class', '**/dao/mapper/*.class'])
+	}))
 }
