@@ -43,7 +43,7 @@
 
 AWS 用に組み立てるときは、先に Client のフォルダで `npm run build` を動かしてから、このフォルダで `.\gradlew.bat bootJar` を動かす。build.gradle が、隣の Client の dist（組み立てた画面）を jar に取り込む（詳細設計 common.md 3.9）。
 
-テストの証跡は、build/reports/tests/test の中身（レポート）と build/test-results/test の中身（元の記録）を、Document の `evidence/日付_種類_内容/` に写す（docs/テスト方針.md 7章）。
+テストの証跡は、`テスト結果.md` だけを、Document の `evidence/日付_種類_内容/` に置く（書き方は docs/テスト方針.md 7.1。ひな形は Document の internaldesign/テンプレート。カバレッジ率は、上の表の JaCoCo の数字を書く）。HTML のレポート（build/reports）と JUnit の XML（build/test-results）は残さない。
 
 ## 4. Gitで管理しないもの
 
