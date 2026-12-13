@@ -110,6 +110,16 @@ public class LoanCriteria {
 	}
 
 	/**
+	 * 貸出履歴を1行足す（B-02）。version は入れず、テーブルの初期値（0）にする（null の列は入れない）。
+	 * active_equipment_id は生成列なので入れない。二重貸出になるときは、DuplicateKeyException をそのまま通す。
+	 *
+	 * @return 書き換えた件数（row に、作った id が入る）
+	 */
+	public int insert(Loan row) {
+		return loanMapper.insertSelective(row);
+	}
+
+	/**
 	 * 貸出履歴を「返した」にする（returned_on・memo・version・updated_at に now・updated_by を入れる。memo が null なら変えない）。
 	 * 返却日を入れると、active_equipment_id が自動で空になり、その備品をまた借りられる（B-03 の7章）。
 	 *
