@@ -15,7 +15,8 @@
 set -euo pipefail
 
 range="${1:-origin/release/main...HEAD}"
-files="$(git diff --name-only "$range")"
+# 名前を変えたファイルは、もとの名前も出す（--no-renames）
+files="$(git diff --no-renames --name-only "$range")"
 
 if [ -z "$files" ]; then
   echo ALL
