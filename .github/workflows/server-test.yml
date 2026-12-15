@@ -1,4 +1,6 @@
-# Server のテスト（JUnit・ArchUnit）を、プルリクエストのたびに全件動かす（ZPOP-433）。
+# Server のテスト（JUnit・ArchUnit）を、プルリクエストのたびに動かす（ZPOP-433）。
+# 動かすテストは、変えた機能のテストだけ（ZPOP-462）。common・dao・設定・resources・build.gradle などを変えたとき、手で動かしたときは、全件。
+# 決め方は .github/scripts/select-tests.sh。
 # 赤なら、マージしない（CLAUDE.md 6章）。テスト用のデータベースは、この中で MySQL 8.4 を起動して使う。
 # 秘密の値は使わない（テスト用のダミーだけ。本物の値は、GitHub の Secrets にも入れていない）。
 name: Server test
@@ -45,6 +47,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 変えたファイルを調べるために、履歴も取ってくる
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -56,8 +61,32 @@ jobs:
       - name: gradlew に実行権限を付ける
         run: chmod +x gradlew
 
-      - name: テストを全件動かす
-        run: ./gradlew test --no-daemon
+      # 変えた機能のテストだけを決める。ALL は全件。手で動かしたとき（workflow_dispatch）は、全件
+      - name: 動かすテストを決める
+        id: select
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags origin "${{ github.base_ref }}"
+            tests="$(bash .github/scripts/select-tests.sh "origin/${{ github.base_ref }}...HEAD")"
+          else
+            tests=ALL
+          fi
+          echo "動かすテスト：$tests"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+
+      - name: テストを動かす（変えた機能だけ。ALL なら全件）
+        env:
+          TESTS: ${{ steps.select.outputs.tests }}
+        run: |
+          if [ "$TESTS" = "ALL" ]; then
+            ./gradlew test --no-daemon
+          elif [ "$TESTS" = "NONE" ]; then
+            echo "動かすテストはありません（ドキュメントだけの変更）"
+          else
+            args=()
+            for t in $TESTS; do args+=(--tests "$t"); done
+            ./gradlew test --no-daemon "${args[@]}"
+          fi
 
       # 失敗したときだけ、結果（HTML のレポート）を残す。何が落ちたかを、あとから見るため
       - name: 失敗したときの結果を残す
