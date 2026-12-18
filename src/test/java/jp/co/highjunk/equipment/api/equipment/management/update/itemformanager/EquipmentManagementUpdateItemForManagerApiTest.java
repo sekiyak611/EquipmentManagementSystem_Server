@@ -1,6 +1,7 @@
 package jp.co.highjunk.equipment.api.equipment.management.update.itemformanager;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -196,6 +197,7 @@ class EquipmentManagementUpdateItemForManagerApiTest extends EquipmentMineApiTes
 		register(SOUMU, noMemo, body(today, null)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.memo").value(nullValue()));
 		assertThat(loanRow(noMemoLoan).get("memo")).isNull();
+		assertThat(loanRow(noMemoLoan).get("returned_on").toString()).isEqualTo(today.toString());
 	}
 
 	@Test
@@ -244,7 +246,8 @@ class EquipmentManagementUpdateItemForManagerApiTest extends EquipmentMineApiTes
 
 		long betweenEq = equipment("C8042", "MANAGED", 1, null, null, lastMonth);
 		loan(betweenEq, userId(IPPAN), lentOn, null, null);
-		register(SOUMU, betweenEq, body(today.minusDays(4), null)).andExpect(status().isOk());
+		register(SOUMU, betweenEq, body(today.minusDays(4), null)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.returnedOn").value(today.minusDays(4).toString()));
 		assertThat(onlyLoanOf(betweenEq).get("returned_on").toString()).isEqualTo(today.minusDays(4).toString());
 	}
 
@@ -290,13 +293,16 @@ class EquipmentManagementUpdateItemForManagerApiTest extends EquipmentMineApiTes
 				.andExpect(jsonPath("$.errors[0].message").value(RETURNED_ON_FUTURE));
 		register(SOUMU, equipmentId, "{\"returnedOn\":null,\"memo\":\"傷\"}").andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors", hasSize(1)))
-				.andExpect(jsonPath("$.errors[0].field").value("returnedOn"));
+				.andExpect(jsonPath("$.errors[0].field").value("returnedOn"))
+				.andExpect(jsonPath("$.errors[0].message").value(RETURNED_ON_FUTURE));
 
 		// 2つの欄とも誤り：並びは Bean Validation 任せなので、欄と文の組だけを確かめる
 		register(SOUMU, equipmentId, "{\"memo\":\"" + "あ".repeat(201) + "\"}").andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors", hasSize(2)))
 				.andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("returnedOn", "memo")))
-				.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(RETURNED_ON_FUTURE, MEMO_TOO_LONG)));
+				.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(RETURNED_ON_FUTURE, MEMO_TOO_LONG)))
+				.andExpect(jsonPath("$.errors[?(@.field=='returnedOn')].message", contains(RETURNED_ON_FUTURE)))
+				.andExpect(jsonPath("$.errors[?(@.field=='memo')].message", contains(MEMO_TOO_LONG)));
 		assertThat(state(equipmentId)).isEqualTo(before);
 	}
 
