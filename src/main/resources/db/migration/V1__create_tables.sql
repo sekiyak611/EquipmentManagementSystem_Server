@@ -39,6 +39,8 @@ CREATE TABLE role_permissions (
 -- 5.1 ユーザ（email は保存するときに小文字にそろえる。データ設計 8章）
 CREATE TABLE users (
     id                  BIGINT       NOT NULL AUTO_INCREMENT,
+    user_code           VARCHAR(30)  NOT NULL,
+    user_code_active    VARCHAR(30)  GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL THEN user_code END) STORED,
     name                VARCHAR(50)  NOT NULL,
     email               VARCHAR(254) NOT NULL,
     email_active        VARCHAR(254) GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL THEN email END) STORED,
@@ -54,6 +56,7 @@ CREATE TABLE users (
     updated_at          DATETIME     NOT NULL,
     updated_by          BIGINT       NULL,
     PRIMARY KEY (id),
+    CONSTRAINT uk_users_user_code_active UNIQUE (user_code_active),
     CONSTRAINT uk_users_email_active UNIQUE (email_active),
     CONSTRAINT fk_users_role_id FOREIGN KEY (role_id) REFERENCES roles (id),
     INDEX idx_users_role_id (role_id)

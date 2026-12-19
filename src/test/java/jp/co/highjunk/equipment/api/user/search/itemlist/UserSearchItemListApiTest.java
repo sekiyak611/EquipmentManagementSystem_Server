@@ -437,8 +437,9 @@ class UserSearchItemListApiTest {
 
 	/** ユーザを1人入れ、ID を返す（lockedAt・deletedAt が null なら、ロックされていない・削除されていない） */
 	long user(String name, String email, long roleId, LocalDateTime lockedAt, LocalDateTime deletedAt) {
-		jdbc.update("INSERT INTO users (name, email, password_hash, role_id, locked_at, deleted_at, created_at, updated_at)"
-				+ " VALUES (?, ?, 'x', ?, ?, ?, NOW(), NOW())", name, email, roleId, lockedAt, deletedAt);
+		jdbc.update("INSERT INTO users (user_code, name, email, password_hash, role_id, locked_at, deleted_at, created_at, updated_at)"
+				+ " VALUES (?, ?, ?, 'x', ?, ?, ?, NOW(), NOW())", "U" + Integer.toHexString(email.hashCode()), name, email,
+				roleId, lockedAt, deletedAt);
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}
 

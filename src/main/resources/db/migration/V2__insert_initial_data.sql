@@ -64,8 +64,9 @@ INSERT INTO categories (id, name, initial, created_at, updated_at) VALUES
     (6, 'アダプタ',     'F', @now, @now);
 
 -- 7章 最初の総務の担当者（パスワードは空。本人が「パスワードを忘れた方はこちら」から決める）。
--- メールアドレスはプログラムに書かず、設定（開発は secret.yml の app.initial-admin-email、AWS は環境変数 APP_INITIAL_ADMIN_EMAIL）から
--- Flyway が ${initial_admin_email} に入れる（application.yml の spring.flyway.placeholders）。
--- 前後の空白を除いて小文字にそろえる。設定が空なら NULL になり、email の NOT NULL で失敗する（総務の担当者をメールアドレスなしで作らない）。
-INSERT INTO users (name, email, password_hash, role_id, created_at, updated_at) VALUES
-    ('関谷 海仁', NULLIF(LOWER(TRIM('${initial_admin_email}')), ''), NULL, 1, @now, @now);
+-- メールアドレスとユーザIDはプログラムに書かず、設定（開発は secret.yml の app.initial-admin-email・app.initial-admin-id、AWS は環境変数 APP_INITIAL_ADMIN_EMAIL・APP_INITIAL_ADMIN_ID）から
+-- Flyway が ${initial_admin_email}・${initial_admin_id} に入れる（application.yml の spring.flyway.placeholders）。
+-- メールアドレスは前後の空白を除いて小文字にそろえる。ユーザIDは前後の空白を除くだけ（大文字と小文字を区別するため）。
+-- 設定が空なら NULL になり、email・user_code の NOT NULL で失敗する（総務の担当者をメールアドレスやユーザIDなしで作らない）。
+INSERT INTO users (user_code, name, email, password_hash, role_id, created_at, updated_at) VALUES
+    (NULLIF(TRIM('${initial_admin_id}'), ''), '関谷 海仁', NULLIF(LOWER(TRIM('${initial_admin_email}')), ''), NULL, 1, @now, @now);

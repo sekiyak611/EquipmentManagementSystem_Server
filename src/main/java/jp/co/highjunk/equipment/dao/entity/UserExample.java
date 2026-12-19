@@ -181,6 +181,146 @@ public class UserExample {
             return (Criteria) this;
         }
 
+        public Criteria andUserCodeIsNull() {
+            addCriterion("user_code is null");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeIsNotNull() {
+            addCriterion("user_code is not null");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeEqualTo(String value) {
+            addCriterion("user_code =", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeNotEqualTo(String value) {
+            addCriterion("user_code <>", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeGreaterThan(String value) {
+            addCriterion("user_code >", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeGreaterThanOrEqualTo(String value) {
+            addCriterion("user_code >=", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeLessThan(String value) {
+            addCriterion("user_code <", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeLessThanOrEqualTo(String value) {
+            addCriterion("user_code <=", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeLike(String value) {
+            addCriterion("user_code like", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeNotLike(String value) {
+            addCriterion("user_code not like", value, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeIn(List<String> values) {
+            addCriterion("user_code in", values, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeNotIn(List<String> values) {
+            addCriterion("user_code not in", values, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeBetween(String value1, String value2) {
+            addCriterion("user_code between", value1, value2, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeNotBetween(String value1, String value2) {
+            addCriterion("user_code not between", value1, value2, "userCode");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveIsNull() {
+            addCriterion("user_code_active is null");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveIsNotNull() {
+            addCriterion("user_code_active is not null");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveEqualTo(String value) {
+            addCriterion("user_code_active =", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveNotEqualTo(String value) {
+            addCriterion("user_code_active <>", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveGreaterThan(String value) {
+            addCriterion("user_code_active >", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveGreaterThanOrEqualTo(String value) {
+            addCriterion("user_code_active >=", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveLessThan(String value) {
+            addCriterion("user_code_active <", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveLessThanOrEqualTo(String value) {
+            addCriterion("user_code_active <=", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveLike(String value) {
+            addCriterion("user_code_active like", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveNotLike(String value) {
+            addCriterion("user_code_active not like", value, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveIn(List<String> values) {
+            addCriterion("user_code_active in", values, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveNotIn(List<String> values) {
+            addCriterion("user_code_active not in", values, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveBetween(String value1, String value2) {
+            addCriterion("user_code_active between", value1, value2, "userCodeActive");
+            return (Criteria) this;
+        }
+
+        public Criteria andUserCodeActiveNotBetween(String value1, String value2) {
+            addCriterion("user_code_active not between", value1, value2, "userCodeActive");
+            return (Criteria) this;
+        }
+
         public Criteria andNameIsNull() {
             addCriterion("`name` is null");
             return (Criteria) this;

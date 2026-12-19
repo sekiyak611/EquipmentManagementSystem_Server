@@ -6,6 +6,8 @@
       Generated Code - @mbg.generated
     -->
     <id column="id" jdbcType="BIGINT" property="id" />
+    <result column="user_code" jdbcType="VARCHAR" property="userCode" />
+    <result column="user_code_active" jdbcType="VARCHAR" property="userCodeActive" />
     <result column="name" jdbcType="VARCHAR" property="name" />
     <result column="email" jdbcType="VARCHAR" property="email" />
     <result column="email_active" jdbcType="VARCHAR" property="emailActive" />
@@ -89,8 +91,9 @@
     <!--
       Generated Code - @mbg.generated
     -->
-    id, `name`, email, email_active, password_hash, role_id, failed_login_count, locked_at, 
-    session_valid_after, deleted_at, version, created_at, created_by, updated_at, updated_by
+    id, user_code, user_code_active, `name`, email, email_active, password_hash, role_id, 
+    failed_login_count, locked_at, session_valid_after, deleted_at, version, created_at, 
+    created_by, updated_at, updated_by
   </sql>
   <select id="selectByExample" parameterType="jp.co.highjunk.equipment.dao.entity.UserExample" resultMap="BaseResultMap">
     <!--
@@ -138,16 +141,16 @@
     <!--
       Generated Code - @mbg.generated
     -->
-    insert into users (`name`, email, password_hash, 
-      role_id, failed_login_count, locked_at, 
-      session_valid_after, deleted_at, version, 
-      created_at, created_by, updated_at, 
-      updated_by)
-    values (#{name,jdbcType=VARCHAR}, #{email,jdbcType=VARCHAR}, #{passwordHash,jdbcType=VARCHAR}, 
-      #{roleId,jdbcType=BIGINT}, #{failedLoginCount,jdbcType=INTEGER}, #{lockedAt,jdbcType=TIMESTAMP}, 
-      #{sessionValidAfter,jdbcType=TIMESTAMP}, #{deletedAt,jdbcType=TIMESTAMP}, #{version,jdbcType=INTEGER}, 
-      #{createdAt,jdbcType=TIMESTAMP}, #{createdBy,jdbcType=BIGINT}, #{updatedAt,jdbcType=TIMESTAMP}, 
-      #{updatedBy,jdbcType=BIGINT})
+    insert into users (user_code, `name`, email, 
+      password_hash, role_id, failed_login_count, 
+      locked_at, session_valid_after, deleted_at, 
+      version, created_at, created_by, 
+      updated_at, updated_by)
+    values (#{userCode,jdbcType=VARCHAR}, #{name,jdbcType=VARCHAR}, #{email,jdbcType=VARCHAR}, 
+      #{passwordHash,jdbcType=VARCHAR}, #{roleId,jdbcType=BIGINT}, #{failedLoginCount,jdbcType=INTEGER}, 
+      #{lockedAt,jdbcType=TIMESTAMP}, #{sessionValidAfter,jdbcType=TIMESTAMP}, #{deletedAt,jdbcType=TIMESTAMP}, 
+      #{version,jdbcType=INTEGER}, #{createdAt,jdbcType=TIMESTAMP}, #{createdBy,jdbcType=BIGINT}, 
+      #{updatedAt,jdbcType=TIMESTAMP}, #{updatedBy,jdbcType=BIGINT})
   </insert>
   <insert id="insertSelective" keyColumn="id" keyProperty="id" parameterType="jp.co.highjunk.equipment.dao.entity.User" useGeneratedKeys="true">
     <!--
@@ -155,6 +158,9 @@
     -->
     insert into users
     <trim prefix="(" suffix=")" suffixOverrides=",">
+      <if test="userCode != null">
+        user_code,
+      </if>
       <if test="name != null">
         `name`,
       </if>
@@ -196,6 +202,9 @@
       </if>
     </trim>
     <trim prefix="values (" suffix=")" suffixOverrides=",">
+      <if test="userCode != null">
+        #{userCode,jdbcType=VARCHAR},
+      </if>
       <if test="name != null">
         #{name,jdbcType=VARCHAR},
       </if>
@@ -255,6 +264,9 @@
       <if test="row.id != null">
         id = #{row.id,jdbcType=BIGINT},
       </if>
+      <if test="row.userCode != null">
+        user_code = #{row.userCode,jdbcType=VARCHAR},
+      </if>
       <if test="row.name != null">
         `name` = #{row.name,jdbcType=VARCHAR},
       </if>
@@ -305,6 +317,7 @@
     -->
     update users
     set id = #{row.id,jdbcType=BIGINT},
+      user_code = #{row.userCode,jdbcType=VARCHAR},
       `name` = #{row.name,jdbcType=VARCHAR},
       email = #{row.email,jdbcType=VARCHAR},
       password_hash = #{row.passwordHash,jdbcType=VARCHAR},
@@ -328,6 +341,9 @@
     -->
     update users
     <set>
+      <if test="userCode != null">
+        user_code = #{userCode,jdbcType=VARCHAR},
+      </if>
       <if test="name != null">
         `name` = #{name,jdbcType=VARCHAR},
       </if>
@@ -375,7 +391,8 @@
       Generated Code - @mbg.generated
     -->
     update users
-    set `name` = #{name,jdbcType=VARCHAR},
+    set user_code = #{userCode,jdbcType=VARCHAR},
+      `name` = #{name,jdbcType=VARCHAR},
       email = #{email,jdbcType=VARCHAR},
       password_hash = #{passwordHash,jdbcType=VARCHAR},
       role_id = #{roleId,jdbcType=BIGINT},

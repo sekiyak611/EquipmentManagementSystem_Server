@@ -12,6 +12,8 @@ spring:
     placeholders:
       # テストのデータベースに入れる、最初の総務の担当者のメールアドレス。本物のアドレスはテストに使わない
       initial_admin_email: admin@example.com
+      # 最初の総務の担当者のユーザID。開発用のユーザ（S00001・E00001）と重ならない値にする
+      initial_admin_id: A00001
 
 app:
   test-support:
