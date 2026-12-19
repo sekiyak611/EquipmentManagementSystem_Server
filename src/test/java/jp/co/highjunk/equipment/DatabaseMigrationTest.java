@@ -309,11 +309,36 @@ class DatabaseMigrationTest {
 		}
 
 		@Test
-		@DisplayName("ユーザIDは必須（空にできない）")
+		@DisplayName("ユーザIDを指定しない登録はできない（NOT NULL。空の文字を弾く入力チェックは、機能のほうの担当）")
 		void userCodeIsRequired() {
 			assertThatThrownBy(() -> jdbc.update("INSERT INTO users (name, email, role_id, created_at, updated_at) VALUES ('山田 太郎', 'nocode@example.com', ?, "
 					+ NOW + ", " + NOW + ")", roleId("一般社員"))).isInstanceOf(DataAccessException.class)
 					.hasMessageContaining("user_code");
+		}
+
+		@Test
+		@DisplayName("ユーザIDは30文字までで、30文字ちょうどは登録でき、31文字は登録できない（データ設計 5.1）")
+		void userCodeLengthLimit() {
+			assertThatCode(() -> insertUser("len30@example.com", "A".repeat(30))).doesNotThrowAnyException();
+
+			assertThatThrownBy(() -> insertUser("len31@example.com", "A".repeat(31)))
+					.isInstanceOf(DataAccessException.class).hasMessageContaining("user_code");
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = 'len31@example.com'", Integer.class))
+					.isZero();
+		}
+
+		@Test
+		@DisplayName("user_code_active は、削除されていないときは user_code と同じ値、削除済みのときは空（重複の判定に使う列。データ設計 5.1）")
+		void userCodeActiveFollowsDeletion() {
+			insertUser("active@example.com", "G12345");
+
+			assertThat(jdbc.queryForObject("SELECT user_code_active FROM users WHERE user_code = 'G12345'", String.class))
+					.isEqualTo("G12345");
+
+			jdbc.update("UPDATE users SET deleted_at = " + NOW + " WHERE user_code = 'G12345'");
+
+			assertThat(jdbc.queryForObject("SELECT user_code_active FROM users WHERE user_code = 'G12345'", String.class))
+					.isNull();
 		}
 
 		@Test
