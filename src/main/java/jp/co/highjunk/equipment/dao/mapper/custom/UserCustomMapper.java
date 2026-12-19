@@ -95,4 +95,12 @@ public interface UserCustomMapper {
 	 * @param limit          読む最大の件数
 	 */
 	List<UserOption> selectOptionsByKeyword(@Param("keywordPattern") String keywordPattern, @Param("limit") int limit);
+
+	/**
+	 * 氏名かメールアドレスにキーワードを含むユーザのID（削除済みも含める。D-01 の7章 No.2）。
+	 * 大文字・小文字を区別せずに探すため LOWER を使い、LIKE の特別な文字を ! で打ち消す。OR の条件は Example では書けないので、手で書く。
+	 *
+	 * @param keywordPattern LIKE の形（%小文字のキーワード%。% _ ! には ! を付けたもの）
+	 */
+	List<Long> selectIdsByNameOrEmailContaining(@Param("keywordPattern") String keywordPattern);
 }

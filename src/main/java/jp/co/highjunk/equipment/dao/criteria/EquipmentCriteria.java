@@ -177,6 +177,27 @@ public class EquipmentCriteria {
 		return equipmentCustomMapper.selectBySearch(condition);
 	}
 
+	/**
+	 * 管理番号にキーワードを含む備品の ID（D-01）。<strong>削除済みの備品も読む</strong>（履歴に残った備品も探せるように）。
+	 * keywordPattern は、呼ぶ側が小文字にして、LIKE の特別な文字を打ち消し、前後に % を付けて作る。
+	 */
+	public List<Long> listIdsByManagementNoContainingIncludingDeleted(String keywordPattern) {
+		return equipmentCustomMapper.selectIdsByManagementNoContaining(keywordPattern);
+	}
+
+	/**
+	 * ID で、備品をまとめて読む。<strong>削除済みの備品も読む</strong>（履歴の備品の管理番号などを出すため。D-01）。
+	 * ids が空なら、SQL を出さず空を返す。
+	 */
+	public List<Equipment> listByIdsIncludingDeleted(Collection<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		EquipmentExample example = new EquipmentExample();
+		example.createCriteria().andIdIn(List.copyOf(ids));
+		return equipmentMapper.selectByExample(example);
+	}
+
 	/** 借りられる（管理中で、貸出中でない）備品の、条件に合う数（B-05）。 */
 	public long countAvailableBySearch(AvailableEquipmentSearchCondition condition) {
 		return equipmentCustomMapper.countAvailableBySearch(condition);

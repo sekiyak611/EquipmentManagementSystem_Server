@@ -164,4 +164,11 @@
 		ORDER BY management_no ASC, id ASC
 		LIMIT #{limit} OFFSET #{offset}
 	</select>
+
+	<!-- D-01：管理番号にキーワードを含む備品のID。削除済みの備品も読む（履歴に残った備品も探せるように。D-01 の12章 No.5）。小文字にそろえて比べる（データ設計 2章） -->
+	<select id="selectIdsByManagementNoContaining" resultType="long">
+		SELECT id
+		FROM equipment
+		WHERE LOWER(management_no) LIKE #{keywordPattern} ESCAPE '!'
+	</select>
 </mapper>

@@ -24,4 +24,44 @@
 		LIMIT #{limit}
 	</select>
 
+	<!-- D-01：探す条件（countBySearch と selectBySearch で同じ）。equipmentIds・userIds は null なら条件なし（空は Criteria が止める）。貸出日の期間は両端を含む -->
+	<sql id="searchWhere">
+		WHERE deleted_at IS NULL
+		<if test="equipmentIds != null">
+		  AND equipment_id IN
+		  <foreach collection="equipmentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+		</if>
+		<if test="userIds != null">
+		  AND user_id IN
+		  <foreach collection="userIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+		</if>
+		<if test="lentFrom != null">
+		  AND lent_on &gt;= #{lentFrom}
+		</if>
+		<if test="lentTo != null">
+		  AND lent_on &lt;= #{lentTo}
+		</if>
+		<if test="returnedFilter != null and returnedFilter.name() == 'LENT'">
+		  AND returned_on IS NULL
+		</if>
+		<if test="returnedFilter != null and returnedFilter.name() == 'RETURNED'">
+		  AND returned_on IS NOT NULL
+		</if>
+	</sql>
+
+	<select id="countBySearch" resultType="long">
+		SELECT COUNT(*)
+		FROM loans
+		<include refid="searchWhere" />
+	</select>
+
+	<!-- D-01：貸出日の新しい順。同じ日は貸出履歴のIDの大きい順（C-02 と同じ） -->
+	<select id="selectBySearch" resultType="jp.co.highjunk.equipment.dao.entity.Loan">
+		SELECT id, equipment_id, user_id, lent_on, due_on, returned_on, memo, created_by, version
+		FROM loans
+		<include refid="searchWhere" />
+		ORDER BY lent_on DESC, id DESC
+		LIMIT #{limit} OFFSET #{offset}
+	</select>
+
 </mapper>
