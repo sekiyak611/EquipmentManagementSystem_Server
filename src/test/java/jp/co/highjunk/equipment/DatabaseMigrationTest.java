@@ -317,6 +317,31 @@ class DatabaseMigrationTest {
 		}
 
 		@Test
+		@DisplayName("ユーザIDは30文字までで、30文字ちょうどは登録でき、31文字は登録できない（データ設計 5.1）")
+		void userCodeLengthLimit() {
+			assertThatCode(() -> insertUser("len30@example.com", "A".repeat(30))).doesNotThrowAnyException();
+
+			assertThatThrownBy(() -> insertUser("len31@example.com", "A".repeat(31)))
+					.isInstanceOf(DataAccessException.class).hasMessageContaining("user_code");
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = 'len31@example.com'", Integer.class))
+					.isZero();
+		}
+
+		@Test
+		@DisplayName("user_code_active は、削除されていないときは user_code と同じ値、削除済みのときは空（重複の判定に使う列。データ設計 5.1）")
+		void userCodeActiveFollowsDeletion() {
+			insertUser("active@example.com", "G12345");
+
+			assertThat(jdbc.queryForObject("SELECT user_code_active FROM users WHERE user_code = 'G12345'", String.class))
+					.isEqualTo("G12345");
+
+			jdbc.update("UPDATE users SET deleted_at = " + NOW + " WHERE user_code = 'G12345'");
+
+			assertThat(jdbc.queryForObject("SELECT user_code_active FROM users WHERE user_code = 'G12345'", String.class))
+					.isNull();
+		}
+
+		@Test
 		@DisplayName("削除済みの権限と同じ名前は登録できる")
 		void sameNameAsDeletedRole() {
 			String sql = "INSERT INTO roles (name, is_default, created_at, updated_at) VALUES ('閲覧者', FALSE, " + NOW
