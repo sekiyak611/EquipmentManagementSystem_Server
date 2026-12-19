@@ -161,6 +161,14 @@ public class UserCriteria {
 		return userCustomMapper.selectIdsByNameContaining(keywordPattern);
 	}
 
+	/**
+	 * 氏名かメールアドレスにキーワードを含むユーザの ID（D-01。借用者で探す）。<strong>削除済みのユーザも読む</strong>。
+	 * keywordPattern は、呼ぶ側が小文字にして、LIKE の特別な文字を打ち消し、前後に % を付けて作る。
+	 */
+	public List<Long> listIdsByNameOrEmailContainingIncludingDeleted(String keywordPattern) {
+		return userCustomMapper.selectIdsByNameOrEmailContaining(keywordPattern);
+	}
+
 	/** 借用者の候補（G-07）。 */
 	public List<UserOption> listOptionsByKeyword(String keywordPattern, int limit) {
 		return userCustomMapper.selectOptionsByKeyword(keywordPattern, limit);

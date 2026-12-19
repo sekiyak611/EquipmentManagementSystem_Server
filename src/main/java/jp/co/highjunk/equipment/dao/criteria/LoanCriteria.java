@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.dao.entity.Loan;
 import jp.co.highjunk.equipment.dao.entity.LoanExample;
+import jp.co.highjunk.equipment.dao.entity.custom.LoanSearchCondition;
 import jp.co.highjunk.equipment.dao.mapper.LoanMapper;
 import jp.co.highjunk.equipment.dao.mapper.custom.LoanCustomMapper;
 import lombok.RequiredArgsConstructor;
@@ -107,6 +108,35 @@ public class LoanCriteria {
 	/** 1つの備品の、貸出履歴の新しい順の最新 limit 件（C-02）。 */
 	public List<Loan> listLatestByEquipmentId(long equipmentId, int limit) {
 		return loanCustomMapper.selectLatestByEquipmentId(equipmentId, limit);
+	}
+
+	/**
+	 * 条件に合う、取り消されていない貸出履歴の数（D-01）。
+	 * condition の equipmentIds・userIds が空（null ではない）なら、SQL を出さず 0 を返す（0件の条件。criteria.md 2章 No.9）。
+	 */
+	public long countBySearch(LoanSearchCondition condition) {
+		if (isEmptyIds(condition)) {
+			return 0;
+		}
+		return loanCustomMapper.countBySearch(condition);
+	}
+
+	/**
+	 * 条件に合う、取り消されていない貸出履歴を、貸出日の新しい順（同じ日は ID の大きい順）に、offset 件を飛ばして limit 件まで読む（D-01）。
+	 * condition の equipmentIds・userIds が空（null ではない）なら、SQL を出さず空を返す。
+	 * 読む列は id・equipment_id・user_id・lent_on・due_on・returned_on・memo・created_by・version だけ。
+	 */
+	public List<Loan> listBySearch(LoanSearchCondition condition) {
+		if (isEmptyIds(condition)) {
+			return List.of();
+		}
+		return loanCustomMapper.selectBySearch(condition);
+	}
+
+	/** 備品か借用者のIDの条件が「空のリスト」＝1件も当たらない条件（null は、その条件なし）。 */
+	private static boolean isEmptyIds(LoanSearchCondition condition) {
+		return (condition.getEquipmentIds() != null && condition.getEquipmentIds().isEmpty())
+				|| (condition.getUserIds() != null && condition.getUserIds().isEmpty());
 	}
 
 	/**

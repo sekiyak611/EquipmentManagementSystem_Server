@@ -96,4 +96,12 @@
 		ORDER BY name ASC, id ASC
 		LIMIT #{limit}
 	</select>
+
+	<!-- D-01：氏名かメールアドレスにキーワードを含むユーザのID。削除済みのユーザも読む（履歴に残った借用者も探せるように。D-01 の12章 No.6）。小文字にそろえて比べる（データ設計 2章） -->
+	<select id="selectIdsByNameOrEmailContaining" resultType="long">
+		SELECT id
+		FROM users
+		WHERE LOWER(name) LIKE #{keywordPattern} ESCAPE '!'
+		   OR LOWER(email) LIKE #{keywordPattern} ESCAPE '!'
+	</select>
 </mapper>

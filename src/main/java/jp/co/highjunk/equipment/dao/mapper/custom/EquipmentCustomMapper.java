@@ -62,4 +62,12 @@ public interface EquipmentCustomMapper {
 
 	/** 借りられる備品を、管理番号の順（同じなら ID の順）に、offset 件を飛ばして limit 件まで読む（B-05 の7章）。 */
 	List<Equipment> selectAvailableBySearch(AvailableEquipmentSearchCondition condition);
+
+	/**
+	 * 管理番号にキーワードを含む備品のID（削除済みも含める。D-01 の7章 No.1）。
+	 * 大文字・小文字を区別せずに探すため LOWER を使い、LIKE の特別な文字を ! で打ち消す。Example では書けないので、手で書く。
+	 *
+	 * @param keywordPattern LIKE の形（%小文字のキーワード%。% _ ! には ! を付けたもの）
+	 */
+	List<Long> selectIdsByManagementNoContaining(@Param("keywordPattern") String keywordPattern);
 }
