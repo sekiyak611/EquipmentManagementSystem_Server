@@ -193,4 +193,22 @@ public class LoanCriteria {
 		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
 		return loanMapper.updateByExampleSelective(row, example);
 	}
+
+	/**
+	 * 貸出履歴を取り消す（論理削除。deleted_at・updated_at に now、updated_by、version を入れる。D-03）。
+	 * deleted_at を入れると、active_equipment_id（生成列）が自動で空になり、貸出中だった行なら、その備品をまた借りられる。
+	 *
+	 * @param version 新しい version（読んだ今の version に 1 を足した値。呼ぶ側が足して渡す）
+	 * @return 書き換えた件数（行を押さえたあとなら 1。0 なら、呼ぶ側が NotFoundException にする）
+	 */
+	public int markDeleted(long id, Long updatedBy, int version, LocalDateTime now) {
+		Loan row = new Loan();
+		row.setDeletedAt(now);
+		row.setUpdatedAt(now);
+		row.setUpdatedBy(updatedBy);
+		row.setVersion(version);
+		LoanExample example = new LoanExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return loanMapper.updateByExampleSelective(row, example);
+	}
 }
