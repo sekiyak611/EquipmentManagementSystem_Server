@@ -38,6 +38,47 @@ class UserCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("existsById：削除されていないユーザなら true。削除済み・ないIDは false（G-02。criteria.md 4.1）")
+	void existsById() {
+		long active = user("山田", "yamada@example.com", null);
+		long deleted = user("削除済み", "deleted@example.com", NOW);
+
+		assertThat(userCriteria.existsById(active)).isTrue();
+		assertThat(userCriteria.existsById(deleted)).isFalse();
+		assertThat(userCriteria.existsById(999_999_999L)).isFalse();
+	}
+
+	@Test
+	@DisplayName("existsByUserCode：削除されていないユーザのユーザIDなら true。削除済み・ないユーザIDは false。大文字と小文字は別（G-03。criteria.md 4.1）")
+	void existsByUserCode() {
+		long active = user("山田", "yamada@example.com", null);
+		long deleted = user("削除済み", "deleted@example.com", NOW);
+		change("UPDATE users SET user_code = 'Ab12345' WHERE id = ?", active);
+		change("UPDATE users SET user_code = 'Cd12345' WHERE id = ?", deleted);
+
+		assertThat(userCriteria.existsByUserCode("Ab12345")).isTrue();
+		assertThat(userCriteria.existsByUserCode("ab12345")).isFalse();
+		assertThat(userCriteria.existsByUserCode("AB12345")).isFalse();
+		assertThat(userCriteria.existsByUserCode("Cd12345")).isFalse();
+		assertThat(userCriteria.existsByUserCode("Zz99999")).isFalse();
+	}
+
+	@Test
+	@DisplayName("existsByUserCode：同じユーザIDの削除済みの行と、削除されていない行が両方あっても、削除されていない行を見て true（削除したユーザのIDを使い直したあとの状態）")
+	void existsByUserCodeWithReusedCode() {
+		long deleted = user("削除済み", "old@example.com", NOW);
+		long active = user("山田", "new@example.com", null);
+		change("UPDATE users SET user_code = 'Re12345' WHERE id = ?", deleted);
+		change("UPDATE users SET user_code = 'Re12345' WHERE id = ?", active);
+
+		assertThat(userCriteria.existsByUserCode("Re12345")).isTrue();
+
+		change("UPDATE users SET deleted_at = ? WHERE id = ?", NOW, active);
+
+		assertThat(userCriteria.existsByUserCode("Re12345")).isFalse();
+	}
+
+	@Test
 	@DisplayName("findById：削除されていないユーザを返す。削除済み・ないユーザは null（criteria.md 9章 No.3・4）")
 	void findById() {
 		long active = user("山田", "yamada@example.com", null);

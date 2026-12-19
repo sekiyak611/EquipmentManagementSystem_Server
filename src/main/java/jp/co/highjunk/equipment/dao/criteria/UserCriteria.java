@@ -40,6 +40,23 @@ public class UserCriteria {
 		return rows.isEmpty() ? null : rows.get(0);
 	}
 
+	/** 削除されていないユーザがいるか（G-02 の @UserExists。RoleCriteria#existsById と同じ作り）。 */
+	public boolean existsById(long id) {
+		UserExample example = new UserExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return userMapper.countByExample(example) > 0;
+	}
+
+	/**
+	 * ユーザID（user_code）が同じ、削除されていないユーザがいるか（G-03 の @UserCodeNotDuplicated）。
+	 * 大文字と小文字は、照合順序（utf8mb4_ja_0900_as_cs_ks）で区別する。削除済みのユーザは数えない。
+	 */
+	public boolean existsByUserCode(String userCode) {
+		UserExample example = new UserExample();
+		example.createCriteria().andUserCodeEqualTo(userCode).andDeletedAtIsNull();
+		return userMapper.countByExample(example) > 0;
+	}
+
 	/** 削除されていないユーザを1件読む。ない・削除済みなら null。 */
 	public User findById(long id) {
 		UserExample example = new UserExample();
