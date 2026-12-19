@@ -140,6 +140,32 @@ public class LoanCriteria {
 	}
 
 	/**
+	 * その備品の、取り消されていない貸出履歴をすべて、貸出日の古い順（同じ日は ID の小さい順）に読む（D-02）。
+	 * ロックはかけない普通の読み方（呼ぶ側が、貸出履歴・備品の行を押さえたあとに読む。D-02 の8章）。直す履歴自身も入る。
+	 */
+	public List<Loan> listByEquipmentId(long equipmentId) {
+		LoanExample example = new LoanExample();
+		example.createCriteria().andEquipmentIdEqualTo(equipmentId).andDeletedAtIsNull();
+		example.setOrderByClause("lent_on ASC, id ASC");
+		return loanMapper.selectByExample(example);
+	}
+
+	/**
+	 * 貸出履歴を直す（D-02。楽観ロック）。画面を開いたときの version と同じで、取り消されていない行だけを変える。
+	 * 生成列（active_equipment_id）以外の全部の列を書き換えるので、row は、読んだ行の、変える列だけを書き換えたものを渡す
+	 * （返却予定日・返却日・メモを空にする変更もできるよう、null の列も書く）。返却日を空にすると、貸出中の行になる。
+	 * 二重貸出になるとき（ほかに貸出中の行がある）は、DuplicateKeyException をそのまま通す。
+	 *
+	 * @param version 画面を開いたときの version（今の値）。row には新しい version を入れておく
+	 * @return 書き換えた件数（0 なら、呼ぶ側が 409 にする）
+	 */
+	public int updateByIdAndVersion(long id, int version, Loan row) {
+		LoanExample example = new LoanExample();
+		example.createCriteria().andIdEqualTo(id).andVersionEqualTo(version).andDeletedAtIsNull();
+		return loanMapper.updateByExample(row, example);
+	}
+
+	/**
 	 * 貸出履歴を1行足す（B-02）。version は入れず、テーブルの初期値（0）にする（null の列は入れない）。
 	 * active_equipment_id は生成列なので入れない。二重貸出になるときは、DuplicateKeyException をそのまま通す。
 	 *
