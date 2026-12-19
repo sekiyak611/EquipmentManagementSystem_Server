@@ -143,6 +143,12 @@ class UserChecksTest {
 		}
 
 		@Test
+		@DisplayName("大文字と小文字は照合順序で別扱い（小文字にそろえるのは、呼ぶ側の RestInDto の役目。このチェックは直さない）")
+		void caseIsNotFolded() {
+			assertThatCode(() -> checker.check(new EmailDto("Soumu@Example.com"))).doesNotThrowAnyException();
+		}
+
+		@Test
 		@DisplayName("削除済みのユーザのメールアドレスは使い直せる")
 		void deletedCanBeReused() {
 			insertUser("R12346", "gone2@example.com", NOW);
@@ -197,6 +203,28 @@ class UserChecksTest {
 		}
 
 		@Test
+		@DisplayName("本物の重複禁止の例外（同じユーザIDで2回 INSERT）：入力欄 userCode のエラーに変える（制約の名前が例外の文に入っていること）")
+		void realUserCodeKey() {
+			insertUser("K12345", "real1@example.com", null);
+			DuplicateKeyException thrown = catchDuplicateKey(() -> insertUser("K12345", "real2@example.com", null));
+
+			assertThat(UserChecks.duplicateKeyToFieldError(thrown)).isInstanceOfSatisfying(FieldErrorException.class,
+					e -> assertThat(e.getErrors())
+							.containsExactly(ErrorItem.ofField("userCode", "このユーザIDはすでに使われています")));
+		}
+
+		@Test
+		@DisplayName("本物の重複禁止の例外（同じメールアドレスで2回 INSERT）：入力欄 email のエラーに変える")
+		void realEmailKey() {
+			insertUser("K12346", "samemail@example.com", null);
+			DuplicateKeyException thrown = catchDuplicateKey(() -> insertUser("K12347", "samemail@example.com", null));
+
+			assertThat(UserChecks.duplicateKeyToFieldError(thrown)).isInstanceOfSatisfying(FieldErrorException.class,
+					e -> assertThat(e.getErrors())
+							.containsExactly(ErrorItem.ofField("email", "このメールアドレスはすでに使われています")));
+		}
+
+		@Test
 		@DisplayName("見分けられない重複禁止（ほかのテーブルなど）：受け取った例外をそのまま返す（500 になる）")
 		void unknown() {
 			DuplicateKeyException original = new DuplicateKeyException(
@@ -204,6 +232,15 @@ class UserChecksTest {
 
 			assertThat(UserChecks.duplicateKeyToFieldError(original)).isSameAs(original);
 		}
+	}
+
+	private static DuplicateKeyException catchDuplicateKey(Runnable action) {
+		try {
+			action.run();
+		} catch (DuplicateKeyException e) {
+			return e;
+		}
+		throw new AssertionError("重複禁止に当たるはずの INSERT が、通ってしまった");
 	}
 
 	private long userId(String email) {

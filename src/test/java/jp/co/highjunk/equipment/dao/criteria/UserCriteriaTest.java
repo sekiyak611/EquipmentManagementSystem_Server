@@ -64,6 +64,21 @@ class UserCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("existsByUserCode：同じユーザIDの削除済みの行と、削除されていない行が両方あっても、削除されていない行を見て true（削除したユーザのIDを使い直したあとの状態）")
+	void existsByUserCodeWithReusedCode() {
+		long deleted = user("削除済み", "old@example.com", NOW);
+		long active = user("山田", "new@example.com", null);
+		change("UPDATE users SET user_code = 'Re12345' WHERE id = ?", deleted);
+		change("UPDATE users SET user_code = 'Re12345' WHERE id = ?", active);
+
+		assertThat(userCriteria.existsByUserCode("Re12345")).isTrue();
+
+		change("UPDATE users SET deleted_at = ? WHERE id = ?", NOW, active);
+
+		assertThat(userCriteria.existsByUserCode("Re12345")).isFalse();
+	}
+
+	@Test
 	@DisplayName("findById：削除されていないユーザを返す。削除済み・ないユーザは null（criteria.md 9章 No.3・4）")
 	void findById() {
 		long active = user("山田", "yamada@example.com", null);

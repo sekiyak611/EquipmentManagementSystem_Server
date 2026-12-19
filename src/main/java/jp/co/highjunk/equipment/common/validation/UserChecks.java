@@ -27,7 +27,8 @@ public final class UserChecks {
 	 * チェック（{@link UserCodeNotDuplicated}・{@link UserEmailNotDuplicated}）のあとで、
 	 * ほかの人が同じユーザID・メールアドレスで先に登録していたときに起きる。
 	 * どの重複禁止に当たったかを、例外の文の中の制約の名前で見分ける。見分けられなければ、受け取った例外をそのまま返す（投げ直すと 500）。
-	 * 両方に当たったときは、ServiceInDto の項目の順（userCode・email）に入れる。
+	 * MySQL は、1回の例外で1つの制約しか知らせないので、ふつうは1つの入力欄のエラーになる。念のため、2つとも見て、
+	 * 両方の名前が入っていたときは、ServiceInDto の項目の順（userCode・email）に入れる。
 	 */
 	public static RuntimeException duplicateKeyToFieldError(DuplicateKeyException e) {
 		String detail = String.valueOf(e.getMessage());
