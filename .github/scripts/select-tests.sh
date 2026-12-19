@@ -9,7 +9,7 @@
 # 決め方（テストのパッケージは、本体と同じ形に分けてある。.claude/rules/java.md 4.1）：
 #   src/main/java/…/api/<a>/<b>/<c>/…  → テストの api.<a>.<b>.<c> のパッケージ。テストのフォルダがあるいちばん深い所まで下げる
 #                                         （例：api/equipment/management/search/item/controller/… → api.equipment.management.search.item.*。
-#                                          controller などの下にテストのフォルダはないので、1つ上の search/item になる）。どれもなければ全件
+#                                          本体は、controller・service・model・validator の層より上を、API の単位にする。テストのフォルダがなければ、1つずつ上へ戻る）。どれもなければ全件
 #   src/test/java/…/api/<a>/<b>/<c>/…  → 同じ
 #   ドキュメントだけ（*.md、.claude/） → 動かすテストを足さない
 #   それ以外（common・dao・設定・resources・build.gradle・テストの共通部品 testsupport・.github など） → ALL
@@ -57,7 +57,15 @@ while IFS= read -r f; do
     src/main/java/$base/api/*/*/*|src/test/java/$base/api/*/*/*)
       # ファイルの入っているフォルダ（api の下から）
       rest="${f#*/$base/api/}"
-      add_api "$(dirname "$rest")"
+      dir="$(dirname "$rest")"
+      case "$f" in
+        src/main/*)
+          # 本体は、API のパッケージの中の層（controller・service・model・validator）より上を、API の単位にする
+          # （ArchitectureTest の API_ROOT と同じ切り方。層のフォルダの中のコードも、その API のテスト（*ApiTest）が通る）
+          dir="$(echo "$dir" | sed -E 's#(^|/)(controller|service|model|validator)(/.*)?$##')"
+          ;;
+      esac
+      add_api "$dir"
       ;;
     src/test/java/$base/api/*/*)
       # api/<a>/ の直下のテスト
