@@ -309,7 +309,7 @@ class DatabaseMigrationTest {
 		}
 
 		@Test
-		@DisplayName("ユーザIDは必須（空にできない）")
+		@DisplayName("ユーザIDを指定しない登録はできない（NOT NULL。空の文字を弾く入力チェックは、機能のほうの担当）")
 		void userCodeIsRequired() {
 			assertThatThrownBy(() -> jdbc.update("INSERT INTO users (name, email, role_id, created_at, updated_at) VALUES ('山田 太郎', 'nocode@example.com', ?, "
 					+ NOW + ", " + NOW + ")", roleId("一般社員"))).isInstanceOf(DataAccessException.class)

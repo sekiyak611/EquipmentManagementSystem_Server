@@ -34,6 +34,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest
 class InitialAdminEmailCallbackTest {
 
+	// ユーザIDの止める文は、実装の定数ではなく、詳細設計 テーブル.md 5章 4 に書いた文から写す（定数と比べると、文が設計と違っても気づけないため）
+	private static final String DESIGN_ID_MESSAGE = "最初の総務の担当者のユーザID（app.initial-admin-id）が設定されていません。"
+			+ "開発では secret.yml、AWS では環境変数 APP_INITIAL_ADMIN_ID に設定してから起動してください（docs/データ設計.md 7章）。";
+	private static final String DESIGN_ID_INVALID_HEAD = "最初の総務の担当者のユーザID（app.initial-admin-id）の形が正しくありません。";
+
 	@Autowired
 	DataSource dataSource;
 
@@ -180,12 +185,12 @@ class InitialAdminEmailCallbackTest {
 
 			assertThatThrownBy(() -> callback.handle(Event.BEFORE_MIGRATE, context))
 					.isInstanceOf(FlywayException.class)
-					.hasMessage(InitialAdminEmailCallback.ID_MESSAGE);
+					.hasMessage(DESIGN_ID_MESSAGE);
 		}
 	}
 
 	@ParameterizedTest(name = "[{index}] 「{0}」")
-	@ValueSource(strings = { " A12345 ", "a", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123", "s00001" })
+	@ValueSource(strings = { " A12345 ", "a", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123", " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123 ", "s00001" })
 	@DisplayName("前後に半角スペースがある・小文字を含む・30文字のユーザIDは通す（V2 の SQL で前後の空白だけを除く）")
 	void acceptsValidIds(String id) {
 		Context context = context("admin@example.com", id, "no_such_history", null);
@@ -195,7 +200,7 @@ class InitialAdminEmailCallbackTest {
 	}
 
 	@ParameterizedTest(name = "[{index}] 「{0}」")
-	@ValueSource(strings = { "ABCDEFGHIJKLMNOPQRSTUVWXYZ01234", "A-1", "A 1", "A_1", "あ", "Ａ１", "A'B", "A\"B", "A\\B", "A\tB", "A1\n" })
+	@ValueSource(strings = { "ABCDEFGHIJKLMNOPQRSTUVWXYZ01234", " ABCDEFGHIJKLMNOPQRSTUVWXYZ01234 ", "\u3000A1", "\tA1", "A-1", "A 1", "A_1", "あ", "Ａ１", "A'B", "A\"B", "A\\B", "A\tB", "A1\n" })
 	@DisplayName("初めて当てるとき、31文字以上・英数字以外・空白を含むユーザIDは、値を出さない文で止める")
 	void rejectsInvalidIds(String id) throws Exception {
 		try (Connection connection = dataSource.getConnection()) {
@@ -203,7 +208,12 @@ class InitialAdminEmailCallbackTest {
 
 			assertThatThrownBy(() -> callback.handle(Event.BEFORE_MIGRATE, context))
 					.isInstanceOf(FlywayException.class)
-					.hasMessage(InitialAdminEmailCallback.ID_INVALID_MESSAGE);
+					.message().startsWith(DESIGN_ID_INVALID_HEAD)
+					.satisfies(m -> {
+						if (id.length() > 1) {
+							assertThat(m).doesNotContain(id);
+						}
+					});
 		}
 	}
 
@@ -225,7 +235,7 @@ class InitialAdminEmailCallbackTest {
 
 			assertThatThrownBy(() -> callback.handle(Event.BEFORE_MIGRATE, context))
 					.isInstanceOf(FlywayException.class)
-					.hasMessage(InitialAdminEmailCallback.INVALID_MESSAGE + "\n" + InitialAdminEmailCallback.ID_MESSAGE)
+					.hasMessage(InitialAdminEmailCallback.INVALID_MESSAGE + "\n" + DESIGN_ID_MESSAGE)
 					.satisfies(e -> assertThat(e.getMessage()).doesNotContain("brien"));
 		}
 	}
