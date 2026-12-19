@@ -87,18 +87,18 @@ public class EquipmentManagementUpdateHistoryServiceImpl implements EquipmentMan
 				otherLoans));
 
 		// 読んだ行の、変える列だけを書き換える（備品・作った日時・作った人・取り消した日時はそのまま）。version は1増やす
-		Loan row = loan;
-		row.setUserId(serviceInDto.getUserId());
-		row.setLentOn(serviceInDto.getLentOn());
-		row.setDueOn(serviceInDto.getDueOn());
-		row.setReturnedOn(serviceInDto.getReturnedOn());
-		row.setMemo(serviceInDto.getMemo());
-		row.setVersion(loan.getVersion() + 1);
-		row.setUpdatedAt(now);
-		row.setUpdatedBy(serviceInDto.getLoginUserId());
+		int nextVersion = loan.getVersion() + 1;
+		loan.setUserId(serviceInDto.getUserId());
+		loan.setLentOn(serviceInDto.getLentOn());
+		loan.setDueOn(serviceInDto.getDueOn());
+		loan.setReturnedOn(serviceInDto.getReturnedOn());
+		loan.setMemo(serviceInDto.getMemo());
+		loan.setVersion(nextVersion);
+		loan.setUpdatedAt(now);
+		loan.setUpdatedBy(serviceInDto.getLoginUserId());
 		int updated;
 		try {
-			updated = loanCriteria.updateByIdAndVersion(loanId, serviceInDto.getVersion(), row);
+			updated = loanCriteria.updateByIdAndVersion(loanId, serviceInDto.getVersion(), loan);
 		} catch (DuplicateKeyException e) {
 			// 返却日を空にして貸出中に戻したとき、ほかに貸出中の行があった（確かめたあとなので、起きないはずの最後の守り）
 			throw new ConflictException(VERSION_CONFLICT);
