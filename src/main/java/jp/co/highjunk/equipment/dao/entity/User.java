@@ -8,6 +8,12 @@ public class User {
     private Long id;
 
     @Generated("org.mybatis.generator.api.MyBatisGenerator")
+    private String userCode;
+
+    @Generated("org.mybatis.generator.api.MyBatisGenerator")
+    private String userCodeActive;
+
+    @Generated("org.mybatis.generator.api.MyBatisGenerator")
     private String name;
 
     @Generated("org.mybatis.generator.api.MyBatisGenerator")
@@ -57,6 +63,26 @@ public class User {
     @Generated("org.mybatis.generator.api.MyBatisGenerator")
     public void setId(Long id) {
         this.id = id;
+    }
+
+    @Generated("org.mybatis.generator.api.MyBatisGenerator")
+    public String getUserCode() {
+        return userCode;
+    }
+
+    @Generated("org.mybatis.generator.api.MyBatisGenerator")
+    public void setUserCode(String userCode) {
+        this.userCode = userCode;
+    }
+
+    @Generated("org.mybatis.generator.api.MyBatisGenerator")
+    public String getUserCodeActive() {
+        return userCodeActive;
+    }
+
+    @Generated("org.mybatis.generator.api.MyBatisGenerator")
+    public void setUserCodeActive(String userCodeActive) {
+        this.userCodeActive = userCodeActive;
     }
 
     @Generated("org.mybatis.generator.api.MyBatisGenerator")

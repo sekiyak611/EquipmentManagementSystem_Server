@@ -44,8 +44,9 @@ public abstract class CriteriaTestBase {
 
 	/** ユーザを足し、id を返す。deletedAt が null でなければ、削除済みにする。パスワードのハッシュは "hash-" ＋ メールアドレス */
 	protected long user(String name, String email, LocalDateTime deletedAt) {
-		jdbc.update("INSERT INTO users (name, email, password_hash, role_id, created_at, updated_at, deleted_at)"
-				+ " VALUES (?, ?, ?, ?, ?, ?, ?)", name, email, "hash-" + email, ROLE_EMPLOYEE, NOW, NOW, deletedAt);
+		jdbc.update("INSERT INTO users (user_code, name, email, password_hash, role_id, created_at, updated_at, deleted_at)"
+				+ " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", "U" + Integer.toHexString(email.hashCode()), name, email,
+				"hash-" + email, ROLE_EMPLOYEE, NOW, NOW, deletedAt);
 		return lastInsertId();
 	}
 

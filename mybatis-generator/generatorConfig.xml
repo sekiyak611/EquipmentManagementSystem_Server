@@ -55,6 +55,7 @@
     <table tableName="role_permissions" domainObjectName="RolePermission"/>
     <table tableName="users" domainObjectName="User">
       <generatedKey column="id" sqlStatement="JDBC"/>
+      <columnOverride column="user_code_active" isGeneratedAlways="true"/>
       <columnOverride column="email_active" isGeneratedAlways="true"/>
     </table>
     <table tableName="categories" domainObjectName="Category">

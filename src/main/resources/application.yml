@@ -29,6 +29,8 @@ spring:
       # 値は app.initial-admin-email（秘密。secret.yml か環境変数 APP_INITIAL_ADMIN_EMAIL）。
       # 初めて当てるときに空か形が正しくないと、当て始める前に止まり、起動しない（common.config.InitialAdminEmailCallback）
       initial_admin_email: ${app.initial-admin-email:}
+      # 最初の総務の担当者のユーザID（秘密。secret.yml か環境変数 APP_INITIAL_ADMIN_ID）。形は半角の英数字30文字まで
+      initial_admin_id: ${app.initial-admin-id:}
 
 mybatis:
   configuration:
@@ -70,6 +72,8 @@ app:
     bot-token:
   # 最初の総務の担当者のメールアドレス（秘密。secret.yml か環境変数で渡す）
   initial-admin-email:
+  # 最初の総務の担当者のユーザID（秘密。secret.yml か環境変数で渡す）
+  initial-admin-id:
   test-support:
     # テスト用の切り替え（Slackの偽物、送った内容を読み出すAPI）。本番では必ず false（CLAUDE.md 5章）
     enabled: false

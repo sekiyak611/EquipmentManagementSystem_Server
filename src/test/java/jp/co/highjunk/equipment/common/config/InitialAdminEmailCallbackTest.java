@@ -22,12 +22,13 @@ import org.flywaydb.core.api.configuration.Configuration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /**
- * 最初の総務の担当者のメールアドレスの確かめ（詳細設計 テーブル.md 5章）のテスト。
+ * 最初の総務の担当者のメールアドレスとユーザIDの確かめ（詳細設計 テーブル.md 5章）のテスト。
  * Flyway の記録は、テスト専用のデータベース（equipment_test）の本物を読む（V2 は当たっている）。
  */
 @SpringBootTest
@@ -159,10 +160,87 @@ class InitialAdminEmailCallbackTest {
 		}
 	}
 
+	@Test
+	@DisplayName("ユーザIDが空でも、最初のデータ（V2）がすでに当たっていれば通す")
+	void emptyIdButInitialDataApplied() throws Exception {
+		try (Connection connection = dataSource.getConnection()) {
+			Context context = context("admin@example.com", "", "flyway_schema_history", connection);
+
+			assertThatCode(() -> callback.handle(Event.BEFORE_MIGRATE, context)).doesNotThrowAnyException();
+		}
+	}
+
+	@ParameterizedTest(name = "[{index}] 「{0}」")
+	@NullAndEmptySource
+	@ValueSource(strings = { " " })
+	@DisplayName("初めて当てるとき、ユーザIDが空・設定そのものがないときは、設定の場所を書いた文で止める")
+	void emptyIdOnNewDatabase(String id) throws Exception {
+		try (Connection connection = dataSource.getConnection()) {
+			Context context = context("admin@example.com", id, "no_such_history", connection);
+
+			assertThatThrownBy(() -> callback.handle(Event.BEFORE_MIGRATE, context))
+					.isInstanceOf(FlywayException.class)
+					.hasMessage(InitialAdminEmailCallback.ID_MESSAGE);
+		}
+	}
+
+	@ParameterizedTest(name = "[{index}] 「{0}」")
+	@ValueSource(strings = { " A12345 ", "a", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123", "s00001" })
+	@DisplayName("前後に半角スペースがある・小文字を含む・30文字のユーザIDは通す（V2 の SQL で前後の空白だけを除く）")
+	void acceptsValidIds(String id) {
+		Context context = context("admin@example.com", id, "no_such_history", null);
+
+		assertThatCode(() -> callback.handle(Event.BEFORE_MIGRATE, context)).doesNotThrowAnyException();
+		verify(context, never()).getConnection();
+	}
+
+	@ParameterizedTest(name = "[{index}] 「{0}」")
+	@ValueSource(strings = { "ABCDEFGHIJKLMNOPQRSTUVWXYZ01234", "A-1", "A 1", "A_1", "あ", "Ａ１", "A'B", "A\"B", "A\\B", "A\tB", "A1\n" })
+	@DisplayName("初めて当てるとき、31文字以上・英数字以外・空白を含むユーザIDは、値を出さない文で止める")
+	void rejectsInvalidIds(String id) throws Exception {
+		try (Connection connection = dataSource.getConnection()) {
+			Context context = context("admin@example.com", id, "no_such_history", connection);
+
+			assertThatThrownBy(() -> callback.handle(Event.BEFORE_MIGRATE, context))
+					.isInstanceOf(FlywayException.class)
+					.hasMessage(InitialAdminEmailCallback.ID_INVALID_MESSAGE);
+		}
+	}
+
+	@Test
+	@DisplayName("形の正しくないユーザIDでも、最初のデータ（V2）がすでに当たっていれば通す")
+	void invalidIdButInitialDataApplied() throws Exception {
+		try (Connection connection = dataSource.getConnection()) {
+			Context context = context("admin@example.com", "A-1", "flyway_schema_history", connection);
+
+			assertThatCode(() -> callback.handle(Event.BEFORE_MIGRATE, context)).doesNotThrowAnyException();
+		}
+	}
+
+	@Test
+	@DisplayName("メールアドレスとユーザIDの両方がだめなときは、まとめて知らせる（値は出さない）")
+	void bothInvalidAreReportedTogether() throws Exception {
+		try (Connection connection = dataSource.getConnection()) {
+			Context context = context("o'brien@example.com", "", "no_such_history", connection);
+
+			assertThatThrownBy(() -> callback.handle(Event.BEFORE_MIGRATE, context))
+					.isInstanceOf(FlywayException.class)
+					.hasMessage(InitialAdminEmailCallback.INVALID_MESSAGE + "\n" + InitialAdminEmailCallback.ID_MESSAGE)
+					.satisfies(e -> assertThat(e.getMessage()).doesNotContain("brien"));
+		}
+	}
+
 	private Context context(String email, String table, Connection connection) {
+		return context(email, "A00001", table, connection);
+	}
+
+	private Context context(String email, String id, String table, Connection connection) {
 		Map<String, String> placeholders = new HashMap<>();
 		if (email != null) {
 			placeholders.put(InitialAdminEmailCallback.PLACEHOLDER, email);
+		}
+		if (id != null) {
+			placeholders.put(InitialAdminEmailCallback.ID_PLACEHOLDER, id);
 		}
 		Configuration configuration = mock(Configuration.class);
 		when(configuration.getPlaceholders()).thenReturn(placeholders);

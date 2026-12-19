@@ -75,8 +75,8 @@ public abstract class EquipmentMineApiTestBase {
 	}
 
 	protected long insertUser(String email, long roleId) {
-		jdbc.update("INSERT INTO users (name, email, role_id, created_at, updated_at) VALUES ('権限なしの人', ?, ?, NOW(), NOW())",
-				email, roleId);
+		jdbc.update("INSERT INTO users (user_code, name, email, role_id, created_at, updated_at)"
+				+ " VALUES (?, '権限なしの人', ?, ?, NOW(), NOW())", "U" + Integer.toHexString(email.hashCode()), email, roleId);
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}
 

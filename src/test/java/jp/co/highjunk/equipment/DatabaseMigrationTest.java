@@ -160,13 +160,15 @@ class DatabaseMigrationTest {
 		}
 
 		@Test
-		@DisplayName("最初の総務の担当者がいる。権限は総務、パスワードは空、メールアドレスは設定の値")
+		@DisplayName("最初の総務の担当者がいる。権限は総務、パスワードは空、メールアドレスとユーザIDは設定の値")
 		void initialAdmin() {
 			Map<String, Object> row = jdbc.queryForMap(
-					"SELECT name, email, password_hash, role_id, failed_login_count, version, created_by FROM users"
+					"SELECT user_code, name, email, password_hash, role_id, failed_login_count, version, created_by FROM users"
 							+ " WHERE name = '関谷 海仁'");
 
 			assertThat(row.get("name")).isEqualTo("関谷 海仁");
+			// application-test.yml の spring.flyway.placeholders.initial_admin_id
+			assertThat(row.get("user_code")).isEqualTo("A00001");
 			// application-test.yml の spring.flyway.placeholders.initial_admin_email
 			assertThat(row.get("email")).isEqualTo("admin@example.com");
 			assertThat(row.get("password_hash")).isNull();
@@ -180,11 +182,13 @@ class DatabaseMigrationTest {
 		@DisplayName("テストと開発のときだけ、開発用のユーザ（総務・一般社員）がいて、パスワードがある（common.md 4章）")
 		void devUsers() {
 			List<Map<String, Object>> rows = jdbc.queryForList("""
-					SELECT email, role_id, password_hash FROM users
+					SELECT user_code, email, role_id, password_hash FROM users
 					WHERE email IN ('soumu@example.com', 'ippan@example.com') ORDER BY email""");
 
 			assertThat(rows).extracting(r -> r.get("email") + "|" + r.get("role_id")).containsExactly(
 					"ippan@example.com|" + roleId("一般社員"), "soumu@example.com|" + roleId("総務"));
+			assertThat(rows).extracting(r -> r.get("email") + "|" + r.get("user_code")).containsExactly(
+					"ippan@example.com|E00001", "soumu@example.com|S00001");
 			assertThat(rows).extracting(r -> (String) r.get("password_hash")).allMatch(h -> h.startsWith("$2a$"));
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class)).isEqualTo(3);
 		}
@@ -277,6 +281,39 @@ class DatabaseMigrationTest {
 			jdbc.update("UPDATE users SET deleted_at = " + NOW + " WHERE email = 'yamada@example.com'");
 
 			assertThatCode(() -> insertUser("yamada@example.com")).doesNotThrowAnyException();
+		}
+
+		@Test
+		@DisplayName("削除されていないユーザと同じユーザIDは登録できない")
+		void duplicateUserCode() {
+			assertThatThrownBy(() -> insertUser("another@example.com", "A00001"))
+					.isInstanceOf(DuplicateKeyException.class)
+					.hasMessageContaining("uk_users_user_code_active");
+		}
+
+		@Test
+		@DisplayName("削除済みのユーザと同じユーザIDは登録できる")
+		void sameUserCodeAsDeletedUser() {
+			insertUser("yamada@example.com", "Y12345");
+			jdbc.update("UPDATE users SET deleted_at = " + NOW + " WHERE user_code = 'Y12345'");
+
+			assertThatCode(() -> insertUser("yamada2@example.com", "Y12345")).doesNotThrowAnyException();
+		}
+
+		@Test
+		@DisplayName("ユーザIDは大文字と小文字を区別する（A12345 と a12345 は別のユーザID）")
+		void userCodeIsCaseSensitive() {
+			insertUser("upper@example.com", "A12345");
+
+			assertThatCode(() -> insertUser("lower@example.com", "a12345")).doesNotThrowAnyException();
+		}
+
+		@Test
+		@DisplayName("ユーザIDは必須（空にできない）")
+		void userCodeIsRequired() {
+			assertThatThrownBy(() -> jdbc.update("INSERT INTO users (name, email, role_id, created_at, updated_at) VALUES ('山田 太郎', 'nocode@example.com', ?, "
+					+ NOW + ", " + NOW + ")", roleId("一般社員"))).isInstanceOf(DataAccessException.class)
+					.hasMessageContaining("user_code");
 		}
 
 		@Test
@@ -437,8 +474,12 @@ class DatabaseMigrationTest {
 	}
 
 	private void insertUser(String email) {
-		jdbc.update("INSERT INTO users (name, email, role_id, created_at, updated_at) VALUES ('山田 太郎', ?, ?, " + NOW
-				+ ", " + NOW + ")", email, roleId("一般社員"));
+		insertUser(email, "T" + System.nanoTime());
+	}
+
+	private void insertUser(String email, String userCode) {
+		jdbc.update("INSERT INTO users (user_code, name, email, role_id, created_at, updated_at) VALUES (?, '山田 太郎', ?, ?, "
+				+ NOW + ", " + NOW + ")", userCode, email, roleId("一般社員"));
 	}
 
 	private long insertEquipment(String managementNo, String status, String disposedOn) {

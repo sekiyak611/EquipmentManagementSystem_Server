@@ -125,8 +125,8 @@ class EquipmentManagementSearchItemDetailsApiTest {
 	void roleWithoutAnyPermission() throws Exception {
 		jdbc.update("INSERT INTO roles (name, is_default, created_at, updated_at) VALUES ('空の権限', FALSE, NOW(), NOW())");
 		long roleId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-		jdbc.update("INSERT INTO users (name, email, password_hash, role_id, created_at, updated_at)"
-				+ " VALUES ('権限なし太郎', 'empty-role@example.com', 'x', ?, NOW(), NOW())", roleId);
+		jdbc.update("INSERT INTO users (user_code, name, email, password_hash, role_id, created_at, updated_at)"
+				+ " VALUES ('EMPTYROLE1', '権限なし太郎', 'empty-role@example.com', 'x', ?, NOW(), NOW())", roleId);
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM role_permissions WHERE role_id = ?", Integer.class, roleId))
 				.isZero();
 		long id = equipment("A001", PC, "MANAGED");
@@ -604,8 +604,9 @@ class EquipmentManagementSearchItemDetailsApiTest {
 
 	/** ユーザを1人入れ、ID を返す（権限は一般社員。deleted なら削除済み） */
 	long user(String name, boolean deleted) {
-		jdbc.update("INSERT INTO users (name, email, password_hash, role_id, deleted_at, created_at, updated_at)"
-				+ " VALUES (?, ?, 'x', 2, ?, NOW(), NOW())", name, name.hashCode() + "@example.com",
+		jdbc.update("INSERT INTO users (user_code, name, email, password_hash, role_id, deleted_at, created_at, updated_at)"
+				+ " VALUES (?, ?, ?, 'x', 2, ?, NOW(), NOW())", "U" + Integer.toHexString(name.hashCode()), name,
+				name.hashCode() + "@example.com",
 				deleted ? LocalDateTime.now() : null);
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}
