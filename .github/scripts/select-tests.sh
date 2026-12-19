@@ -7,8 +7,10 @@
 #   NONE                   … 動かすテストはない（ドキュメントだけを変えたとき）
 #   jp.co.highjunk.equipment.api.auth.login.* ...  … 動かすテストの名前（gradlew test --tests に渡す）
 # 決め方（テストのパッケージは、本体と同じ形に分けてある。.claude/rules/java.md 4.1）：
-#   src/main/java/…/api/<a>/<b>/…  → テストの api.<a>.<b> のパッケージ（なければ api.<a>）
-#   src/test/java/…/api/<a>/<b>/…  → 同じパッケージ
+#   src/main/java/…/api/<a>/<b>/<c>/…  → テストの api.<a>.<b>.<c> のパッケージ。テストのフォルダがあるいちばん深い所まで下げる
+#                                         （例：api/equipment/management/search/item/controller/… → api.equipment.management.search.item.*。
+#                                          controller などの下にテストのフォルダはないので、1つ上の search/item になる）。どれもなければ全件
+#   src/test/java/…/api/<a>/<b>/<c>/…  → 同じ
 #   ドキュメントだけ（*.md、.claude/） → 動かすテストを足さない
 #   それ以外（common・dao・設定・resources・build.gradle・テストの共通部品 testsupport・.github など） → ALL
 # 機能のテストを動かすときは、いちばん上の階層のテスト（ArchitectureTest など。構造・マイグレーションの確かめ）も、毎回動かす。
@@ -33,22 +35,29 @@ add() {
   esac
 }
 
-# api/<a>/<b> のテストのパッケージを足す（なければ api/<a>。それもなければ全件）
+# api/<a>/<b>/… のテストのパッケージを足す。引数は、api の下のフォルダの並び（例：equipment/management/search/item/controller）。
+# テストのフォルダがあるいちばん深い所までを使う（API 1つの単位。API のパッケージどうしは使い合わないため、その API のテストだけでよい）。
+# api/<a> のフォルダもなければ、全件
 add_api() {
-  local a="$1" b="$2"
-  if [ -d "src/test/java/$base/api/$a/$b" ]; then add "$pkg.api.$a.$b.*"
-  elif [ -d "src/test/java/$base/api/$a" ]; then add "$pkg.api.$a.*"
-  else echo ALL; exit 0
-  fi
+  local dir="$1"
+  while [ -n "$dir" ] && [ "$dir" != "." ]; do
+    if [ -d "src/test/java/$base/api/$dir" ]; then
+      add "$pkg.api.${dir//\//.}.*"
+      return
+    fi
+    dir="$(dirname "$dir")"
+  done
+  echo ALL
+  exit 0
 }
 
 while IFS= read -r f; do
   case "$f" in
     *.md|.claude/*|.gitignore) ;;
     src/main/java/$base/api/*/*/*|src/test/java/$base/api/*/*/*)
+      # ファイルの入っているフォルダ（api の下から）
       rest="${f#*/$base/api/}"
-      a="${rest%%/*}"; rest="${rest#*/}"; b="${rest%%/*}"
-      add_api "$a" "$b"
+      add_api "$(dirname "$rest")"
       ;;
     src/test/java/$base/api/*/*)
       # api/<a>/ の直下のテスト
