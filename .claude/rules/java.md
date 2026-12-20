@@ -129,6 +129,7 @@ jp.co.highjunk.equipment
 - 削除は論理削除（deleted_at）。一覧や検索では、削除済みの行を出さない。
 - 2つ以上の書き換え（INSERT・UPDATE・DELETE）を1つの操作として行う処理は、ServiceImpl のメソッドに `@Transactional` を付け、途中で失敗したら全部を元に戻す。Controller・Mapper と、interface の `<頭>Service` には付けない。
 - Slack の送信は、`@Transactional` の中で行わない。データベースへの書き込みが確定してから送る（送ったのにデータベースは元に戻った、を防ぐため）。送るのに失敗したときの扱いは、その機能の設計書・詳細設計に従う。
+  - Slack を送る API で、書き込みと Slack の送信を、ServiceImpl の1つのメソッドに入れられないときは、書き込みの部分を、`service.<頭>Registrar`（`@Component`）のような別のクラスに分け、そのメソッドに `@Transactional` を付けてよい（ServiceImpl のメソッドには付けない）。`ServiceInDtoChecker#check`・`validateError`・`validateWarning` も、この中で、書き換えの前に呼ぶ（呼ぶ順番は、上の「確かめることは、次の3つに分ける」のとおり）。ServiceImpl は、Registrar を呼んで、確定したあとで Slack を送る。分けることは、その API の詳細設計に書く（例：G-03 の `UserEntryItemRegistrar`。A-04 の `AuthPasswordResetRequestsLinkIssuer` も同じ作り。2026-12-20 に人が決めた）。
 - 操作する対象（備品・貸出など）の ID を画面から受け取る API は、権限項目の確認に加えて、その人が操作してよい対象かを ServiceInDto のチェックか Validator で確かめる（受け取った値だけで確かめられるなら ServiceInDto、ServiceImpl が読んだ値が要るなら Validator）（例：B-03 の返す・B-04 の確認したは、ログインしている人が借りている備品だけを対象にする。B-04 は docs/API設計.md 4.7 のとおり、ほかの人の備品が含まれていたら 403）。ID を書き換えて他人のデータを読む・変えることを防ぐため（IDOR と呼ばれる穴）。
 
 ## 5. 書き方の決まり：名前の付け方（Java）
