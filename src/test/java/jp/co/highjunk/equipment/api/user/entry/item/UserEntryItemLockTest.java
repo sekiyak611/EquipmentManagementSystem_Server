@@ -30,6 +30,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import jp.co.highjunk.equipment.common.security.LoginUser;
 import jp.co.highjunk.equipment.common.slack.FakeSlackSender;
 import jp.co.highjunk.equipment.testsupport.CsrfTestHelper;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 
 /**
  * G-03 の、同時に動いたときの守り（詳細設計 user/G-03_ユーザを登録する.md の8章「実機で確かめること」の①②③。common.md 3.23）のテスト。
@@ -89,7 +91,7 @@ class UserEntryItemLockTest {
 					() -> entry(csrf, PREFIX + "b" + r, "lk-b" + r + "@example.com"),
 					() -> entry(csrf, PREFIX + "c" + r, "lk-c" + r + "@example.com")));
 
-			assertThat(results).extracting(Result::status).as("%d 回目", round).containsExactly(201, 201, 201);
+			assertThat(results).extracting(Result::getStatus).as("%d 回目", round).containsExactly(201, 201, 201);
 		}
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE user_code LIKE ?", Integer.class, PREFIX + "%"))
 				.isEqualTo(ROUNDS * 3);
@@ -109,10 +111,10 @@ class UserEntryItemLockTest {
 					() -> entry(csrf, code, "lk-y" + r + "@example.com"),
 					() -> entry(csrf, code, "lk-z" + r + "@example.com")));
 
-			assertThat(results).extracting(Result::status).as("%d 回目", round).containsExactlyInAnyOrder(201, 400, 400);
+			assertThat(results).extracting(Result::getStatus).as("%d 回目", round).containsExactlyInAnyOrder(201, 400, 400);
 			for (Result result : results) {
-				if (result.status() == 400) {
-					assertThat(result.body()).contains("\"field\":\"userCode\"").contains("このユーザIDはすでに使われています");
+				if (result.getStatus() == 400) {
+					assertThat(result.getBody()).contains("\"field\":\"userCode\"").contains("このユーザIDはすでに使われています");
 				}
 			}
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE user_code = ?", Integer.class, code)).isEqualTo(1);
@@ -131,10 +133,10 @@ class UserEntryItemLockTest {
 					() -> entry(csrf, PREFIX + "q" + r, email.toUpperCase()),
 					() -> entry(csrf, PREFIX + "s" + r, email)));
 
-			assertThat(results).extracting(Result::status).as("%d 回目", round).containsExactlyInAnyOrder(201, 400, 400);
+			assertThat(results).extracting(Result::getStatus).as("%d 回目", round).containsExactlyInAnyOrder(201, 400, 400);
 			for (Result result : results) {
-				if (result.status() == 400) {
-					assertThat(result.body()).contains("\"field\":\"email\"").contains("このメールアドレスはすでに使われています");
+				if (result.getStatus() == 400) {
+					assertThat(result.getBody()).contains("\"field\":\"email\"").contains("このメールアドレスはすでに使われています");
 				}
 			}
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, email)).isEqualTo(1);
@@ -147,21 +149,29 @@ class UserEntryItemLockTest {
 		RequestPostProcessor csrf = CsrfTestHelper.csrfToken(mockMvc);
 		for (int round = 0; round < ROUNDS; round++) {
 			int r = round;
-			// 前のリンクがない状態にしてから、足す人の ID に近い既存のユーザへ依頼する（索引の隙間のロックの確かめ。詳細設計 8章）
-			jdbc.update("DELETE FROM password_tokens WHERE user_id = (SELECT id FROM users WHERE email = ?)", IPPAN);
+			// 前のリンクがない状態にしてから（このテストが足したリンクだけを消す。もとからあるリンクは消さない）、足す人の ID に近い
+			// 既存のユーザへ依頼する（索引の隙間のロックの確かめ。詳細設計 8章）。前のリンクがあるときは、PasswordLinkIssuerLockTest で確かめる
+			jdbc.update("DELETE FROM password_tokens WHERE id > ? AND user_id = (SELECT id FROM users WHERE email = ?)",
+					maxTokenId, IPPAN);
 			List<Result> results = runAtTheSameTime(List.of(
 					() -> entry(csrf, PREFIX + "m" + r, "lk-m" + r + "@example.com"),
 					() -> resetRequest(csrf, IPPAN),
 					() -> entry(csrf, PREFIX + "n" + r, "lk-n" + r + "@example.com"),
 					() -> resetRequest(csrf, IPPAN)));
 
-			assertThat(results).extracting(Result::status).as("%d 回目", round).containsExactly(201, 202, 201, 202);
+			assertThat(results).extracting(Result::getStatus).as("%d 回目", round).containsExactly(201, 202, 201, 202);
 		}
 	}
 
 	// ---------------------------------------------------------------- 道具
 
-	private record Result(int status, String body) {
+	@Getter
+	@AllArgsConstructor
+	private static class Result {
+
+		private final int status;
+
+		private final String body;
 	}
 
 	/** 全部の処理を、そろって動き出すように待たせてから、同時に動かし、結果を並べた順に返す。 */

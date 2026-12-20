@@ -230,6 +230,21 @@ class UserEntryItemApiTest {
 	}
 
 	@Test
+	@DisplayName("一般社員の権限（is_default）が見つからないとき（初期データが壊れている）：権限を選べない人が roleId なしで送ると 500。ユーザ・リンク・DM が増えない（詳細設計 9章 No.8）")
+	void defaultRoleMissingIsServerError() throws Exception {
+		String creator = userWithPermissions("creator@example.com", "USER_CREATE");
+		jdbc.update("UPDATE roles SET is_default = FALSE");
+		slack.clear();
+		int usersBefore = count("users");
+
+		send(creator, "{\"userCode\":\"B12345\",\"name\":\"鈴木\",\"email\":\"suzuki@example.com\"}")
+				.andExpect(status().isInternalServerError())
+				.andExpect(jsonPath("$.status").value(500));
+
+		assertNothingAdded(usersBefore);
+	}
+
+	@Test
 	@DisplayName("PERMISSION_MANAGE だけで USER_CREATE がない人：403。足さない")
 	void withoutUserCreateIsForbidden() throws Exception {
 		String creator = userWithPermissions("manager@example.com", "PERMISSION_MANAGE");
