@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.servlet.ResultActions;
@@ -558,10 +559,13 @@ class EquipmentManagementSearchHistoryApiTest extends EquipmentMineApiTestBase {
 	@Test
 	@DisplayName("ログに、探した文字（氏名・メールアドレス）を出さない")
 	void doesNotLogKeywords(CapturedOutput output) throws Exception {
+		// 出力を取れていることの確かめ（取れていないと、「出ていない」が空振りで通ってしまう）。D-01 自身はログを出さないので、
+		// 目印の1行を、このテストの中で出す（サーバーの起動のログは、ほかのテストが先にサーバーを起動していると出ないため、あてにしない）
+		String marker = "d01-log-capture-check";
+		LoggerFactory.getLogger(EquipmentManagementSearchHistoryApiTest.class).info(marker);
 		search("borrower", "ひみつの氏名-d01").andExpect(status().isOk());
 		search("managementNo", "ひみつの番号-d01").andExpect(status().isOk());
-		// 出力を取れていることの確かめ（取れていないと、「出ていない」が空振りで通ってしまう）。D-01 自身は、ログを出さない
-		assertThat(output.getAll()).isNotBlank();
+		assertThat(output.getAll()).contains(marker);
 		assertThat(output.getAll()).doesNotContain("ひみつの氏名-d01").doesNotContain("ひみつの番号-d01");
 	}
 
