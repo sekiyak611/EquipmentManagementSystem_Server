@@ -561,20 +561,19 @@ class EquipmentManagementUpdateHistoryApiTest extends EquipmentMineApiTestBase {
 	}
 
 	@Test
-	@DisplayName("返却予定日・返却日を空の文字（\"\"）で送る：設計書（2.3・9章 No.2）では、日付に直せないので 400（errors は null）。変わらない")
-	void emptyStringDates() throws Exception {
+	@DisplayName("返却予定日・返却日・メモを空の文字（\"\"）で送る：項目がない・null と同じ「空」に扱う（2.3・12章 No.18）。200 で、空になる")
+	void emptyStringIsEmpty() throws Exception {
 		long loanId = returnedLoan("D2073");
-		Map<String, Object> before = loanRow(loanId);
-		String head = "{\"userId\":" + ippanId + ",\"lentOn\":\"" + today.minusDays(10) + "\",\"version\":0,";
-		update(SOUMU, loanId, head + "\"dueOn\":\"\"}")
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.message").value(VALIDATION_ERROR))
-				.andExpect(jsonPath("$.errors").value(nullValue()));
-		update(SOUMU, loanId, head + "\"returnedOn\":\"\"}")
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.message").value(VALIDATION_ERROR))
-				.andExpect(jsonPath("$.errors").value(nullValue()));
-		assertThat(loanRow(loanId)).isEqualTo(before);
+		String head = "{\"userId\":" + ippanId + ",\"lentOn\":\"" + today.minusDays(10) + "\",\"version\":";
+		update(SOUMU, loanId, head + "0,\"dueOn\":\"\",\"returnedOn\":\"\",\"memo\":\"\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.dueOn").value(nullValue()))
+				.andExpect(jsonPath("$.data.returnedOn").value(nullValue()))
+				.andExpect(jsonPath("$.data.memo").value(nullValue()));
+		Map<String, Object> after = loanRow(loanId);
+		assertThat(after.get("due_on")).isNull();
+		assertThat(after.get("returned_on")).isNull();
+		assertThat(after.get("memo")).isNull();
 	}
 
 	@ParameterizedTest(name = "loanId={0}")
