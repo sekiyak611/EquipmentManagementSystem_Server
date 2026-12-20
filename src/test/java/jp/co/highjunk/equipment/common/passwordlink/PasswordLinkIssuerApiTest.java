@@ -119,4 +119,45 @@ class PasswordLinkIssuerApiTest extends AuthApiTestBase {
 		assertThat(tokenOf(first)).isNotEqualTo(tokenOf(second));
 		assertThat(rows(userId)).hasSize(2);
 	}
+
+	@Test
+	@DisplayName("前のリンクが1つもない人（初めて）：エラーにならず、新しいリンクが1つだけできる。前のリンクを書き換えた行はない（2段階の、0件のとき。ZPOP-467）")
+	void firstLinkForUserWithoutPreviousLinks() {
+		long userId = userId(IPPAN);
+		assertThat(rows(userId)).isEmpty();
+
+		issuer.issue(userId, PasswordLinkPurpose.REGISTER);
+
+		List<Map<String, Object>> rows = rows(userId);
+		assertThat(rows).hasSize(1);
+		assertThat(rows.get(0).get("purpose")).isEqualTo("REGISTER");
+		assertThat(rows.get(0).get("revoked_at")).isNull();
+		assertThat(rows.get(0).get("used_at")).isNull();
+	}
+
+	@Test
+	@DisplayName("前のリンクが複数あり、使用済み・無効のものも混ざる：有効なものだけが無効になり、使用済み・もとから無効のものは、そのまま（日時も変わらない）")
+	void revokesOnlyActiveAmongMany() {
+		long userId = userId(IPPAN);
+		IssuedPasswordLink reset = issuer.issue(userId, PasswordLinkPurpose.RESET);
+		jdbc.update("UPDATE password_tokens SET used_at = '2026-11-08 09:00:00' WHERE token_hash = ?",
+				PasswordLinkTokens.hash(tokenOf(reset)));
+		issuer.issue(userId, PasswordLinkPurpose.LOCK);
+		issuer.issue(userId, PasswordLinkPurpose.REGISTER);
+		change("UPDATE password_tokens SET revoked_at = '2026-11-08 09:30:00' WHERE purpose = 'LOCK' AND user_id = ?", userId);
+		issuer.issue(userId, PasswordLinkPurpose.RESET);
+
+		List<Map<String, Object>> rows = rows(userId);
+		assertThat(rows).hasSize(4);
+		// 1つ目の RESET：使用済みなので、無効の日時は入らない
+		assertThat(rows.get(0).get("used_at")).isNotNull();
+		assertThat(rows.get(0).get("revoked_at")).isNull();
+		// 2つ目の LOCK：もとから無効。日時は変わらない
+		assertThat(rows.get(1).get("revoked_at").toString()).startsWith("2026-11-08T09:30");
+		// 3つ目の REGISTER：有効だったので、無効になった
+		assertThat(rows.get(2).get("revoked_at")).isNotNull();
+		// 4つ目：新しいリンクは有効のまま
+		assertThat(rows.get(3).get("revoked_at")).isNull();
+		assertThat(rows.get(3).get("used_at")).isNull();
+	}
 }
