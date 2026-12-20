@@ -612,6 +612,23 @@ class EquipmentManagementUpdateHistoryApiTest extends EquipmentMineApiTestBase {
 	}
 
 	@Test
+	@DisplayName("形式のチェックは 404 より先：ない・取り消し済みの ID に、userId と lentOn がない本文を送ると 404 ではなく 400（errors 2件）。version がなくても 400（errors なし）")
+	void formatCheckBeforeNotFound() throws Exception {
+		long loanId = returnedLoan("D2083");
+		jdbc.update("UPDATE loans SET deleted_at = NOW() WHERE id = ?", loanId);
+		long missing = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) + 1000 FROM loans", Long.class);
+		for (long id : new long[] { missing, loanId }) {
+			update(SOUMU, id, "{\"version\":0}")
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.message").value(VALIDATION_ERROR))
+					.andExpect(jsonPath("$.errors", hasSize(2)));
+			update(SOUMU, id, "{\"userId\":" + ippanId + ",\"lentOn\":\"" + today.minusDays(10) + "\"}")
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.errors").value(nullValue()));
+		}
+	}
+
+	@Test
 	@DisplayName("version が古い・新しすぎる：409（ほかの人が先にこの履歴を更新しました…）。変わらない。入力欄が誤りでも 409 が先。正しい version なら通る")
 	void versionConflict() throws Exception {
 		long loanId = returnedLoan("D2081");
