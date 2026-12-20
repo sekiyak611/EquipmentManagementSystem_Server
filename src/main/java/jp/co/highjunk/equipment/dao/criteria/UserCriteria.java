@@ -57,6 +57,19 @@ public class UserCriteria {
 		return userMapper.countByExample(example) > 0;
 	}
 
+	/**
+	 * ユーザを1行足す（G-03）。パスワード・ロック・削除の列は row に入れず、空（null）のままにする。
+	 * failed_login_count と version は、データベースの初期値（0）になる（insertSelective は null の列を入れない）。
+	 * user_code_active・email_active は生成列なので入れない。
+	 * 重複禁止（uk_users_user_code_active・uk_users_email_active）に当たると、DuplicateKeyException はそのまま通す。
+	 * row に、決まった id が入る。
+	 *
+	 * @return 足した件数（1）
+	 */
+	public int insert(User row) {
+		return userMapper.insertSelective(row);
+	}
+
 	/** 削除されていないユーザを1件読む。ない・削除済みなら null。 */
 	public User findById(long id) {
 		UserExample example = new UserExample();
