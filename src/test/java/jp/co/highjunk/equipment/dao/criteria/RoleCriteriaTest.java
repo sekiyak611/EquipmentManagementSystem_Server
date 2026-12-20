@@ -56,4 +56,24 @@ class RoleCriteriaTest extends CriteriaTestBase {
 				.containsExactlyInAnyOrder(1L, deleted);
 		assertThat(roleCriteria.listByIdsIncludingDeleted(List.of())).isEmpty();
 	}
+
+	@Test
+	@DisplayName("findDefault：一般社員の権限（is_default が true で、削除されていないもの）を返す（G-03。criteria.md 4.6）")
+	void findDefault() {
+		Role role = roleCriteria.findDefault();
+
+		assertThat(role.getId()).isEqualTo(ROLE_EMPLOYEE);
+		assertThat(role.getName()).isEqualTo("一般社員");
+		assertThat(role.getIsDefault()).isTrue();
+	}
+
+	@Test
+	@DisplayName("findDefault：その権限が削除済みなら null。is_default の権限がなくても null（例外にしない）")
+	void findDefaultWhenNone() {
+		change("UPDATE roles SET deleted_at = ? WHERE id = ?", NOW, ROLE_EMPLOYEE);
+		assertThat(roleCriteria.findDefault()).isNull();
+
+		change("UPDATE roles SET deleted_at = NULL, is_default = FALSE WHERE id = ?", ROLE_EMPLOYEE);
+		assertThat(roleCriteria.findDefault()).isNull();
+	}
 }

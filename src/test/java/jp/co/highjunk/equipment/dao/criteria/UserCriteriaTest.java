@@ -1,5 +1,8 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
+import org.springframework.dao.DuplicateKeyException;
+import java.util.Map;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -295,5 +298,73 @@ class UserCriteriaTest extends CriteriaTestBase {
 
 	String passwordHash(long id) {
 		return jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, id);
+	}
+
+	@Test
+	@DisplayName("insert：ユーザを1行足して 1 を返し、row に id が入る。パスワード・ロック・削除は空、失敗の回数と version は 0。生成列（user_code_active・email_active）に値が入る（G-03。criteria.md 4.1）")
+	void insert() {
+		User row = newUser("A12345", "山田太郎", "yamada@example.com");
+
+		assertThat(userCriteria.insert(row)).isEqualTo(1);
+
+		assertThat(row.getId()).isNotNull();
+		Map<String, Object> saved = jdbc.queryForMap("SELECT * FROM users WHERE id = ?", row.getId());
+		assertThat(saved.get("user_code")).isEqualTo("A12345");
+		assertThat(saved.get("name")).isEqualTo("山田太郎");
+		assertThat(saved.get("email")).isEqualTo("yamada@example.com");
+		assertThat(saved.get("role_id")).isEqualTo(ROLE_EMPLOYEE);
+		assertThat(saved.get("password_hash")).isNull();
+		assertThat(saved.get("failed_login_count")).isEqualTo(0);
+		assertThat(saved.get("locked_at")).isNull();
+		assertThat(saved.get("session_valid_after")).isNull();
+		assertThat(saved.get("deleted_at")).isNull();
+		assertThat(saved.get("version")).isEqualTo(0);
+		assertThat(saved.get("created_at")).isEqualTo(NOW);
+		assertThat(saved.get("created_by")).isEqualTo(1L);
+		assertThat(saved.get("updated_at")).isEqualTo(NOW);
+		assertThat(saved.get("updated_by")).isEqualTo(1L);
+		assertThat(saved.get("user_code_active")).isEqualTo("A12345");
+		assertThat(saved.get("email_active")).isEqualTo("yamada@example.com");
+	}
+
+	@Test
+	@DisplayName("insert：削除されていないユーザと同じユーザIDは DuplicateKeyException（uk_users_user_code_active）。大文字と小文字が違えば足せる")
+	void insertDuplicateUserCode() {
+		userCriteria.insert(newUser("A12345", "山田", "a@example.com"));
+
+		assertThatThrownBy(() -> userCriteria.insert(newUser("A12345", "山本", "b@example.com")))
+				.isInstanceOf(DuplicateKeyException.class).hasMessageContaining("uk_users_user_code_active");
+		assertThat(userCriteria.insert(newUser("a12345", "山本", "b@example.com"))).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("insert：削除されていないユーザと同じメールアドレスは DuplicateKeyException（uk_users_email_active）")
+	void insertDuplicateEmail() {
+		userCriteria.insert(newUser("A1", "山田", "same@example.com"));
+
+		assertThatThrownBy(() -> userCriteria.insert(newUser("B1", "山本", "same@example.com")))
+				.isInstanceOf(DuplicateKeyException.class).hasMessageContaining("uk_users_email_active");
+	}
+
+	@Test
+	@DisplayName("insert：削除済みのユーザのユーザID・メールアドレスは、使い直せる")
+	void insertReusesDeletedUserCodeAndEmail() {
+		long deleted = user("削除済み", "reuse@example.com", NOW);
+		change("UPDATE users SET user_code = 'Reuse1' WHERE id = ?", deleted);
+
+		assertThat(userCriteria.insert(newUser("Reuse1", "山田", "reuse@example.com"))).isEqualTo(1);
+	}
+
+	private User newUser(String userCode, String name, String email) {
+		User row = new User();
+		row.setUserCode(userCode);
+		row.setName(name);
+		row.setEmail(email);
+		row.setRoleId(ROLE_EMPLOYEE);
+		row.setCreatedAt(NOW);
+		row.setCreatedBy(1L);
+		row.setUpdatedAt(NOW);
+		row.setUpdatedBy(1L);
+		return row;
 	}
 }
