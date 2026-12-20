@@ -560,6 +560,8 @@ class EquipmentManagementSearchHistoryApiTest extends EquipmentMineApiTestBase {
 	void doesNotLogKeywords(CapturedOutput output) throws Exception {
 		search("borrower", "ひみつの氏名-d01").andExpect(status().isOk());
 		search("managementNo", "ひみつの番号-d01").andExpect(status().isOk());
+		// 出力を取れていることの確かめ（取れていないと、「出ていない」が空振りで通ってしまう）。D-01 自身は、ログを出さない
+		assertThat(output.getAll()).isNotBlank();
 		assertThat(output.getAll()).doesNotContain("ひみつの氏名-d01").doesNotContain("ひみつの番号-d01");
 	}
 
