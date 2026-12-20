@@ -284,6 +284,18 @@ class EquipmentManagementDeleteHistoryApiTest extends EquipmentMineApiTestBase {
 	}
 
 	@Test
+	@DisplayName("権限のない人（一般社員）が数でない ID を送ると、403 ではなく 400（パスの型の変換が先。10章）。何も変わらない")
+	void idNotNumberBeforePermission() throws Exception {
+		long loanId = returnedLoan("D3053");
+		Map<String, Object> before = loanRow(loanId);
+		mockMvc.perform(delete("/api/loans/abc").with(login(IPPAN)).with(CsrfTestHelper.csrfToken(mockMvc)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value(VALIDATION_ERROR))
+				.andExpect(jsonPath("$.errors").value(nullValue()));
+		assertThat(loanRow(loanId)).isEqualTo(before);
+	}
+
+	@Test
 	@DisplayName("貸出履歴の ID が数でない（abc・小数・桁あふれ）：400（入力内容に誤りがあります。errors は null）。何も変わらない")
 	void idNotNumber() throws Exception {
 		long loanId = returnedLoan("D3052");
