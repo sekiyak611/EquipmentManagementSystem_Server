@@ -2,6 +2,7 @@ package jp.co.highjunk.equipment.common.passwordlink;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -153,7 +154,7 @@ class PasswordLinkIssuerApiTest extends AuthApiTestBase {
 		assertThat(rows.get(0).get("used_at")).isNotNull();
 		assertThat(rows.get(0).get("revoked_at")).isNull();
 		// 2つ目の LOCK：もとから無効。日時は変わらない
-		assertThat(rows.get(1).get("revoked_at").toString()).startsWith("2026-11-08T09:30");
+		assertThat(rows.get(1).get("revoked_at")).isEqualTo(LocalDateTime.of(2026, 11, 8, 9, 30));
 		// 3つ目の REGISTER：有効だったので、無効になった
 		assertThat(rows.get(2).get("revoked_at")).isNotNull();
 		// 4つ目：新しいリンクは有効のまま

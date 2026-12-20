@@ -31,12 +31,14 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import jp.co.highjunk.equipment.common.security.LoginUser;
 import jp.co.highjunk.equipment.common.slack.FakeSlackSender;
 import jp.co.highjunk.equipment.testsupport.CsrfTestHelper;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 
 /**
  * パスワード設定用のリンクを作る部品（common.md 3.14。PasswordLinkIssuer）を、同時に動かしたときの守りのテスト
  * （障害 ZPOP-467。common.md 3.23 の12）。「前のリンクを無効にする」を、ロックをかけない読みで調べ、あるときだけ、
  * 主キーを指定して書き換える形に直したので、**前のリンクがあるとき**に、別のユーザの処理の INSERT と同時に動かしても、
- * デッドロック（503）にならないことを、実際のデータベースで確かめる（前のリンクがないときは、G-03 の UserEntryItemLockTest）。
+ * デッドロック（503）にならないことを、実際のデータベースで確かめる（前のリンクがないときの G-03 の確かめは、G-03 の単体テスト（ZPOP-267）の UserEntryItemLockTest）。
  * リンクを作る処理は、G-03（ユーザを登録する）と A-04（リンクの依頼）を、HTTP で呼んで動かす。
  * 2つ以上の処理を別々に動かすので、このテストは @Transactional を付けず、最後に足したものを消して元に戻す。
  */
@@ -103,11 +105,18 @@ class PasswordLinkIssuerLockTest {
 					() -> resetRequest(csrf, SOUMU),
 					() -> entry(csrf, PREFIX + "b" + r, "pl-b" + r + "@example.com")));
 
-			assertThat(results).extracting(Result::status).as("%d 回目", round).containsExactly(202, 201, 202, 201);
+			assertThat(results).extracting(Result::getStatus).as("%d 回目", round).containsExactly(202, 201, 202, 201);
 			assertThat(revokedAt(ippanOld)).as("%d 回目：ippan の前のリンク", round).isNotNull();
 			assertThat(revokedAt(soumuOld)).as("%d 回目：soumu の前のリンク", round).isNotNull();
 			assertThat(activeLinks(ippan)).as("%d 回目：ippan の有効なリンク", round).isEqualTo(1);
 			assertThat(activeLinks(soumu)).as("%d 回目：soumu の有効なリンク", round).isEqualTo(1);
+			// G-03 で足した2人：ユーザが作られ、有効な REGISTER のリンクを、ちょうど1つずつ持つ
+			for (String code : List.of(PREFIX + "a" + r, PREFIX + "b" + r)) {
+				long newUserId = jdbc.queryForObject("SELECT id FROM users WHERE user_code = ?", Long.class, code);
+				assertThat(activeLinks(newUserId)).as("%d 回目：%s の有効なリンク", round, code).isEqualTo(1);
+				assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_tokens WHERE user_id = ? AND purpose = 'REGISTER'",
+						Integer.class, newUserId)).as("%d 回目：%s の REGISTER のリンク", round, code).isEqualTo(1);
+			}
 		}
 	}
 
@@ -124,7 +133,7 @@ class PasswordLinkIssuerLockTest {
 					() -> resetRequest(csrf, IPPAN), () -> resetRequest(csrf, IPPAN), () -> resetRequest(csrf, IPPAN),
 					() -> resetRequest(csrf, IPPAN), () -> resetRequest(csrf, IPPAN)));
 
-			assertThat(results).extracting(Result::status).as("%d 回目", round).containsOnly(202);
+			assertThat(results).extracting(Result::getStatus).as("%d 回目", round).containsOnly(202);
 			assertThat(revokedAt(old)).as("%d 回目：前のリンク", round).isNotNull();
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_tokens WHERE user_id = ? AND id > ? AND purpose = 'RESET'",
 					Integer.class, ippan, maxTokenId)).as("%d 回目：RESET のリンク（前の1つと、新しい1つ）", round).isEqualTo(2);
@@ -136,7 +145,13 @@ class PasswordLinkIssuerLockTest {
 
 	// ---------------------------------------------------------------- 道具
 
-	private record Result(int status, String body) {
+	@Getter
+	@AllArgsConstructor
+	private static class Result {
+
+		private final int status;
+
+		private final String body;
 	}
 
 	/** 10分前に作った、まだ使っていない・無効にしていない RESET のリンクを足し、id を返す。 */

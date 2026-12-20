@@ -1,23 +1,25 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
-import jp.co.highjunk.equipment.dao.mapper.PasswordTokenMapper;
-import jp.co.highjunk.equipment.dao.entity.PasswordTokenExample;
-import org.mockito.AdditionalAnswers;
-import java.util.List;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 
 import jp.co.highjunk.equipment.dao.entity.PasswordToken;
+import jp.co.highjunk.equipment.dao.entity.PasswordTokenExample;
+import jp.co.highjunk.equipment.dao.mapper.PasswordTokenMapper;
 import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
 
 /**
@@ -115,6 +117,51 @@ class PasswordTokenCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("revokeActiveByUserId：前のリンクが1つもない人（まだリンクを作っていない・使用済みだけ）は、書き換えの SQL を出さず、0 を返す（2段階の、0件のとき。common.md 3.14 の3。ZPOP-467）")
+	void revokeActiveByUserIdWhenNone() {
+		long never = user("初めての人", "never@example.com", null);
+		long onlyUsed = user("使用済みだけ", "used@example.com", null);
+		long used = insert(onlyUsed, HASH_A, NOW.plusHours(1), NOW);
+		jdbc.update("UPDATE password_tokens SET used_at = ? WHERE id = ?", NOW, used);
+		long other = user("別の人", "other@example.com", null);
+		long othersToken = insert(other, HASH_B, NOW.plusHours(1), NOW);
+		PasswordTokenMapper watching = mock(PasswordTokenMapper.class, AdditionalAnswers.delegatesTo(mapper));
+		PasswordTokenCriteria criteria = new PasswordTokenCriteria(watching);
+
+		assertThat(criteria.revokeActiveByUserId(never, NOW.plusMinutes(1))).isEqualTo(0);
+		assertThat(criteria.revokeActiveByUserId(onlyUsed, NOW.plusMinutes(1))).isEqualTo(0);
+
+		// 書き換え（UPDATE）を、1度も出していない。これが、索引の隙間にロックをかけない、という2段階の中心
+		verify(watching, never()).updateByExampleSelective(any(PasswordToken.class), any(PasswordTokenExample.class));
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_tokens WHERE user_id = ?", Long.class, never)).isEqualTo(0L);
+		assertThat(revokedAt(used)).isNull();
+		assertThat(revokedAt(othersToken)).isNull();
+	}
+
+	@Test
+	@DisplayName("revokeActiveByUserId：先に読んだあと、書き換えるまでの間に、使用済み・無効になったリンクは、変えない（書き換えの条件 used_at・revoked_at が空、を再び確かめる。ZPOP-467）")
+	void revokeActiveByUserIdKeepsLinksChangedAfterTheRead() {
+		long userId = user("山田", "yamada@example.com", null);
+		long stillActive = insert(userId, HASH_A, NOW.plusHours(1), NOW);
+		long usedMeanwhile = insert(userId, HASH_B, NOW.plusHours(1), NOW);
+		long revokedMeanwhile = insert(userId, "c".repeat(64), NOW.plusHours(1), NOW);
+		// 先の読みが、3つとも有効と見た状態にする（読んだあとで、2つが変わったことにする）
+		List<PasswordToken> readEarlier = List.of(mapper.selectByPrimaryKey(stillActive),
+				mapper.selectByPrimaryKey(usedMeanwhile), mapper.selectByPrimaryKey(revokedMeanwhile));
+		jdbc.update("UPDATE password_tokens SET used_at = ? WHERE id = ?", NOW, usedMeanwhile);
+		jdbc.update("UPDATE password_tokens SET revoked_at = ? WHERE id = ?", NOW.minusMinutes(1), revokedMeanwhile);
+		PasswordTokenMapper delegating = mock(PasswordTokenMapper.class, AdditionalAnswers.delegatesTo(mapper));
+		doReturn(readEarlier).when(delegating).selectByExample(any(PasswordTokenExample.class));
+
+		int revoked = new PasswordTokenCriteria(delegating).revokeActiveByUserId(userId, NOW.plusMinutes(5));
+
+		assertThat(revoked).isEqualTo(1);
+		assertThat(revokedAt(stillActive)).isEqualTo(NOW.plusMinutes(5));
+		assertThat(revokedAt(usedMeanwhile)).isNull();
+		assertThat(revokedAt(revokedMeanwhile)).isEqualTo(NOW.minusMinutes(1));
+	}
+
+	@Test
 	@DisplayName("existsCreatedAfter：その人の、その用途の行が、threshold より後に作られていれば true（ちょうど同じ時刻は false）")
 	void existsCreatedAfter() {
 		long userId = user("山田", "yamada@example.com", null);
@@ -155,47 +202,5 @@ class PasswordTokenCriteriaTest extends CriteriaTestBase {
 
 	Object revokedAt(long id) {
 		return jdbc.queryForMap("SELECT revoked_at AS value FROM password_tokens WHERE id = ?", id).get("value");
-	}
-
-	@Test
-	@DisplayName("revokeActiveByUserId：前のリンクが1つもない人（まだリンクを作っていない・使用済みだけ）は、何も書き換えず 0 を返す（2段階の、0件のとき。common.md 3.14 の3。ZPOP-467）")
-	void revokeActiveByUserIdWhenNone() {
-		long never = user("初めての人", "never@example.com", null);
-		long onlyUsed = user("使用済みだけ", "used@example.com", null);
-		long used = insert(onlyUsed, HASH_A, NOW.plusHours(1), NOW);
-		jdbc.update("UPDATE password_tokens SET used_at = ? WHERE id = ?", NOW, used);
-		long other = user("別の人", "other@example.com", null);
-		long othersToken = insert(other, HASH_B, NOW.plusHours(1), NOW);
-
-		assertThat(passwordTokenCriteria.revokeActiveByUserId(never, NOW.plusMinutes(1))).isEqualTo(0);
-		assertThat(passwordTokenCriteria.revokeActiveByUserId(onlyUsed, NOW.plusMinutes(1))).isEqualTo(0);
-
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_tokens WHERE user_id = ?", Long.class, never)).isEqualTo(0L);
-		assertThat(revokedAt(used)).isNull();
-		assertThat(revokedAt(othersToken)).isNull();
-	}
-
-	@Test
-	@DisplayName("revokeActiveByUserId：先に読んだあと、書き換えるまでの間に、使用済み・無効になったリンクは、変えない（書き換えの条件 used_at・revoked_at が空、を再び確かめる。ZPOP-467）")
-	void revokeActiveByUserIdKeepsLinksChangedAfterTheRead() {
-		long userId = user("山田", "yamada@example.com", null);
-		long stillActive = insert(userId, HASH_A, NOW.plusHours(1), NOW);
-		long usedMeanwhile = insert(userId, HASH_B, NOW.plusHours(1), NOW);
-		long revokedMeanwhile = insert(userId, "c".repeat(64), NOW.plusHours(1), NOW);
-		// 先の読みが、3つとも有効と見た状態にする（読んだあとで、2つが変わったことにする）
-		PasswordTokenMapper realMapper = mapper;
-		List<PasswordToken> readEarlier = List.of(realMapper.selectByPrimaryKey(stillActive),
-				realMapper.selectByPrimaryKey(usedMeanwhile), realMapper.selectByPrimaryKey(revokedMeanwhile));
-		jdbc.update("UPDATE password_tokens SET used_at = ? WHERE id = ?", NOW, usedMeanwhile);
-		jdbc.update("UPDATE password_tokens SET revoked_at = ? WHERE id = ?", NOW.minusMinutes(1), revokedMeanwhile);
-		PasswordTokenMapper delegating = mock(PasswordTokenMapper.class, AdditionalAnswers.delegatesTo(realMapper));
-		doReturn(readEarlier).when(delegating).selectByExample(any(PasswordTokenExample.class));
-
-		int revoked = new PasswordTokenCriteria(delegating).revokeActiveByUserId(userId, NOW.plusMinutes(5));
-
-		assertThat(revoked).isEqualTo(1);
-		assertThat(revokedAt(stillActive)).isEqualTo(NOW.plusMinutes(5));
-		assertThat(revokedAt(usedMeanwhile)).isNull();
-		assertThat(revokedAt(revokedMeanwhile)).isEqualTo(NOW.minusMinutes(1));
 	}
 }
