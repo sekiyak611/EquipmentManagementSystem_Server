@@ -33,6 +33,17 @@ public class RoleCriteria {
 		return roleMapper.countByExample(example) > 0;
 	}
 
+	/**
+	 * 一般社員の権限（is_default が true の、削除されていない権限）を1件読む（G-03。権限を選べない人が登録したときに付ける）。
+	 * is_default が true になれるのは1行だけ（データ設計 5.2）。ない（初期データが壊れている）なら null。
+	 */
+	public Role findDefault() {
+		RoleExample example = new RoleExample();
+		example.createCriteria().andIsDefaultEqualTo(true).andDeletedAtIsNull();
+		List<Role> rows = roleMapper.selectByExample(example);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
 	/** ID で、権限をまとめて読む。<strong>削除済みも読む</strong>（G-01 の7章）。ids が空なら、SQL を出さず空を返す。 */
 	public List<Role> listByIdsIncludingDeleted(Collection<Long> ids) {
 		if (ids.isEmpty()) {
