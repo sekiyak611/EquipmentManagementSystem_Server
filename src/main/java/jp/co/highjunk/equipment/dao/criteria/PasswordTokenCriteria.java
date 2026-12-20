@@ -27,14 +27,24 @@ public class PasswordTokenCriteria {
 
 	/**
 	 * その人の、まだ使っていない・無効になっていないリンクを、すべて無効にする（revoked_at に now）。用途が違っても無効にする（3.14）。
+	 * 2段階：①ロックをかけない普通の読みで、対象の id を集める。②1つもなければ書き換えず 0 を返す。あるときだけ、主キー（id）を
+	 * 指定して書き換える。1つの UPDATE（user_id の条件）で書き換えると、0件のときも password_tokens の索引の隙間にロックがかかり、
+	 * 同時に動く処理どうしの INSERT が待ち合ってデッドロックになるため（common.md 3.14 の3・3.23 の12。ZPOP-467）。
+	 * 呼ぶ処理は、そのユーザの行を、まとまりの最初の読み書きで押さえてから呼ぶ（3.14 の呼ぶ側の決まり。足したばかりのユーザは除く）。
 	 *
 	 * @return 書き換えた件数
 	 */
 	public int revokeActiveByUserId(long userId, LocalDateTime now) {
+		PasswordTokenExample find = new PasswordTokenExample();
+		find.createCriteria().andUserIdEqualTo(userId).andUsedAtIsNull().andRevokedAtIsNull();
+		List<Long> ids = passwordTokenMapper.selectByExample(find).stream().map(PasswordToken::getId).toList();
+		if (ids.isEmpty()) {
+			return 0;
+		}
 		PasswordToken revoked = new PasswordToken();
 		revoked.setRevokedAt(now);
 		PasswordTokenExample example = new PasswordTokenExample();
-		example.createCriteria().andUserIdEqualTo(userId).andUsedAtIsNull().andRevokedAtIsNull();
+		example.createCriteria().andIdIn(ids).andUsedAtIsNull().andRevokedAtIsNull();
 		return passwordTokenMapper.updateByExampleSelective(revoked, example);
 	}
 
