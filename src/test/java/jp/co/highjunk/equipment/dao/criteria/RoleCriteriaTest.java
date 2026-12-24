@@ -90,4 +90,16 @@ class RoleCriteriaTest extends CriteriaTestBase {
 				.containsExactly(1L, ROLE_EMPLOYEE, 100L, 200L)
 				.doesNotContain(deleted);
 	}
+
+	@Test
+	@DisplayName("existsByName：削除されていない権限に同じ名前があれば true。削除済みは数えない。excludeId の権限は数えない（H-03）")
+	void existsByName() {
+		deletedRole();
+
+		assertThat(roleCriteria.existsByName("一般社員", null)).isTrue();
+		assertThat(roleCriteria.existsByName("一般社員", ROLE_EMPLOYEE)).isFalse();
+		assertThat(roleCriteria.existsByName("一般社員", 1L)).isTrue();
+		assertThat(roleCriteria.existsByName("削除済みの権限", null)).isFalse();
+		assertThat(roleCriteria.existsByName("ない権限", null)).isFalse();
+	}
 }
