@@ -2,6 +2,7 @@ package jp.co.highjunk.equipment.dao.criteria;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 
 import jp.co.highjunk.equipment.dao.entity.User;
+import jp.co.highjunk.equipment.dao.entity.custom.RoleUserCount;
 import jp.co.highjunk.equipment.dao.entity.custom.UserOption;
 import jp.co.highjunk.equipment.dao.entity.custom.UserSearchCondition;
 import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
@@ -353,6 +355,22 @@ class UserCriteriaTest extends CriteriaTestBase {
 		change("UPDATE users SET user_code = 'Reuse1' WHERE id = ?", deleted);
 
 		assertThat(userCriteria.insert(newUser("Reuse1", "山田", "reuse@example.com"))).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("countGroupByRoleId：権限ごとに、削除されていないユーザを数える（ロック中も数える）。人のいない権限は出ない（H-01）")
+	void countGroupByRoleId() {
+		long locked = user("ロック中", "locked@example.com", null);
+		jdbc.update("UPDATE users SET locked_at = ? WHERE id = ?", NOW, locked);
+		user("在籍", "active@example.com", null);
+		user("削除済み", "gone@example.com", NOW);
+		jdbc.update("INSERT INTO roles (name, is_default, created_at, updated_at) VALUES (?, FALSE, ?, ?)", "人なし",
+				NOW, NOW);
+
+		// 総務は最初の2人（最初の総務の担当者と、開発用のユーザ）。一般社員は開発用のユーザ1人と「ロック中」「在籍」の3人
+		assertThat(userCriteria.countGroupByRoleId())
+				.extracting(RoleUserCount::getRoleId, RoleUserCount::getUserCount)
+				.containsExactlyInAnyOrder(tuple(1L, 2L), tuple(ROLE_EMPLOYEE, 3L));
 	}
 
 	private User newUser(String userCode, String name, String email) {

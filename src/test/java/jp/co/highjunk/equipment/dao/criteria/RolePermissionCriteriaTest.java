@@ -1,11 +1,15 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import jp.co.highjunk.equipment.dao.entity.RolePermission;
 import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
 
 /**
@@ -30,5 +34,20 @@ class RolePermissionCriteriaTest extends CriteriaTestBase {
 	@DisplayName("listPermissionCodesByRoleId：ない権限なら空")
 	void missingRole() {
 		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(999_999_999L)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("listByRoleIds：指定した権限の行だけをまとめて返す。ないIDは出ない（H-01）")
+	void listByRoleIds() {
+		assertThat(rolePermissionCriteria.listByRoleIds(List.of(ROLE_EMPLOYEE, 999_999_999L)))
+				.extracting(RolePermission::getRoleId, RolePermission::getPermissionCode)
+				.containsExactlyInAnyOrder(tuple(ROLE_EMPLOYEE, "LOAN_SELF"), tuple(ROLE_EMPLOYEE, "CONFIRM_SELF"));
+		assertThat(rolePermissionCriteria.listByRoleIds(List.of(1L, ROLE_EMPLOYEE))).hasSize(20);
+	}
+
+	@Test
+	@DisplayName("listByRoleIds：空なら空（条件のない読み込みにしない）")
+	void listByRoleIdsEmpty() {
+		assertThat(rolePermissionCriteria.listByRoleIds(List.of())).isEmpty();
 	}
 }
