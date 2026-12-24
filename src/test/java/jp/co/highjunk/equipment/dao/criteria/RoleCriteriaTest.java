@@ -76,4 +76,18 @@ class RoleCriteriaTest extends CriteriaTestBase {
 		change("UPDATE roles SET deleted_at = NULL, is_default = FALSE WHERE id = ?", ROLE_EMPLOYEE);
 		assertThat(roleCriteria.findDefault()).isNull();
 	}
+
+	@Test
+	@DisplayName("listAllOrdered：削除されていない権限だけを、ID の小さい順に返す（H-01）")
+	void listAllOrdered() {
+		long deleted = deletedRole();
+		jdbc.update("INSERT INTO roles (id, name, is_default, created_at, updated_at) VALUES (200, ?, FALSE, ?, ?)",
+				"あ", NOW, NOW);
+		jdbc.update("INSERT INTO roles (id, name, is_default, created_at, updated_at) VALUES (100, ?, FALSE, ?, ?)",
+				"ん", NOW, NOW);
+
+		assertThat(roleCriteria.listAllOrdered()).extracting(Role::getId)
+				.containsExactly(1L, ROLE_EMPLOYEE, 100L, 200L)
+				.doesNotContain(deleted);
+	}
 }
