@@ -1,5 +1,6 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -24,5 +25,15 @@ public class RolePermissionCriteria {
 		RolePermissionExample example = new RolePermissionExample();
 		example.createCriteria().andRoleIdEqualTo(roleId);
 		return rolePermissionMapper.selectByExample(example).stream().map(RolePermission::getPermissionCode).toList();
+	}
+
+	/** ID の一覧の権限が持つ権限項目を、まとめて読む（H-01）。roleIds が空なら、SQL を出さず空を返す。 */
+	public List<RolePermission> listByRoleIds(Collection<Long> roleIds) {
+		if (roleIds.isEmpty()) {
+			return List.of();
+		}
+		RolePermissionExample example = new RolePermissionExample();
+		example.createCriteria().andRoleIdIn(List.copyOf(roleIds));
+		return rolePermissionMapper.selectByExample(example);
 	}
 }

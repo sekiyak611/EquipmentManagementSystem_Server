@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import jp.co.highjunk.equipment.dao.entity.User;
+import jp.co.highjunk.equipment.dao.entity.custom.RoleUserCount;
 import jp.co.highjunk.equipment.dao.entity.custom.UserOption;
 import jp.co.highjunk.equipment.dao.entity.custom.UserSearchCondition;
 
@@ -103,4 +104,10 @@ public interface UserCustomMapper {
 	 * @param keywordPattern LIKE の形（%小文字のキーワード%。% _ ! には ! を付けたもの）
 	 */
 	List<Long> selectIdsByNameOrEmailContaining(@Param("keywordPattern") String keywordPattern);
+
+	/**
+	 * 削除されていないユーザの数を、権限ごとに数える（H-01 の7章 No.4）。人のいない権限は結果に出ない。
+	 * 権限ごとに SQL を出さずに1回で数えるため（N+1 を防ぐ）。Example では GROUP BY を書けないので、手で書く。
+	 */
+	List<RoleUserCount> countGroupByRoleId();
 }

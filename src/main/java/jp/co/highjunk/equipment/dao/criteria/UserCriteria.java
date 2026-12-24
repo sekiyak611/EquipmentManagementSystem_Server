@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.dao.entity.User;
 import jp.co.highjunk.equipment.dao.entity.UserExample;
+import jp.co.highjunk.equipment.dao.entity.custom.RoleUserCount;
 import jp.co.highjunk.equipment.dao.entity.custom.UserOption;
 import jp.co.highjunk.equipment.dao.entity.custom.UserSearchCondition;
 import jp.co.highjunk.equipment.dao.mapper.UserMapper;
@@ -185,5 +186,10 @@ public class UserCriteria {
 	/** 借用者の候補（G-07）。 */
 	public List<UserOption> listOptionsByKeyword(String keywordPattern, int limit) {
 		return userCustomMapper.selectOptionsByKeyword(keywordPattern, limit);
+	}
+
+	/** 削除されていないユーザの数を、権限ごとに数える（H-01）。ロックされている人も数える。人のいない権限は結果に出ない。 */
+	public List<RoleUserCount> countGroupByRoleId() {
+		return userCustomMapper.countGroupByRoleId();
 	}
 }
