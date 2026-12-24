@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.dao.entity.RolePermission;
 import jp.co.highjunk.equipment.dao.entity.RolePermissionExample;
+import jp.co.highjunk.equipment.dao.mapper.custom.RolePermissionCustomMapper;
 import jp.co.highjunk.equipment.dao.mapper.RolePermissionMapper;
 import lombok.RequiredArgsConstructor;
 
@@ -19,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 public class RolePermissionCriteria {
 
 	private final RolePermissionMapper rolePermissionMapper;
+
+	private final RolePermissionCustomMapper rolePermissionCustomMapper;
 
 	/** その権限（role）が持つ、権限項目のコード。 */
 	public List<String> listPermissionCodesByRoleId(long roleId) {
@@ -35,5 +38,17 @@ public class RolePermissionCriteria {
 		RolePermissionExample example = new RolePermissionExample();
 		example.createCriteria().andRoleIdIn(List.copyOf(roleIds));
 		return rolePermissionMapper.selectByExample(example);
+	}
+
+	/**
+	 * 権限と権限項目の対応を、まとめて足す（H-03）。1行ずつ SQL を出さない。rows が空なら、SQL を出さず 0。
+	 *
+	 * @return 足した件数
+	 */
+	public int insertAll(List<RolePermission> rows) {
+		if (rows.isEmpty()) {
+			return 0;
+		}
+		return rolePermissionCustomMapper.insertList(rows);
 	}
 }
