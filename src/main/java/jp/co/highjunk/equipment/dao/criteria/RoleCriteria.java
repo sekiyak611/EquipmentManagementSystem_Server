@@ -61,4 +61,16 @@ public class RoleCriteria {
 		example.setOrderByClause("`id`");
 		return roleMapper.selectByExample(example);
 	}
+
+	/**
+	 * 削除されていない権限に、同じ名前があるか（H-03）。excludeId が null でなければ、その権限は数えない（自分を除く）。
+	 */
+	public boolean existsByName(String name, Long excludeId) {
+		RoleExample example = new RoleExample();
+		RoleExample.Criteria criteria = example.createCriteria().andNameEqualTo(name).andDeletedAtIsNull();
+		if (excludeId != null) {
+			criteria.andIdNotEqualTo(excludeId);
+		}
+		return roleMapper.countByExample(example) > 0;
+	}
 }
