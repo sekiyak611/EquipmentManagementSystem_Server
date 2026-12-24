@@ -73,4 +73,14 @@ public class RoleCriteria {
 		}
 		return roleMapper.countByExample(example) > 0;
 	}
+
+	/**
+	 * 権限を1行足す（H-03）。version は入れず、テーブルの初期値（0）にする（null の列は入れない）。
+	 * 同じ名前があると、DuplicateKeyException をそのまま通す。
+	 *
+	 * @return 書き換えた件数（row に、作った id が入る）
+	 */
+	public int insert(Role row) {
+		return roleMapper.insertSelective(row);
+	}
 }
