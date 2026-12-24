@@ -104,4 +104,12 @@
 		WHERE LOWER(name) LIKE #{keywordPattern} ESCAPE '!'
 		   OR LOWER(email) LIKE #{keywordPattern} ESCAPE '!'
 	</select>
+
+	<!-- H-01：権限ごとの人数。削除されていないユーザを数える（ロックされている人も数える。H-01 の12章 No.6） -->
+	<select id="countGroupByRoleId" resultType="jp.co.highjunk.equipment.dao.entity.custom.RoleUserCount">
+		SELECT role_id, COUNT(*) AS user_count
+		FROM users
+		WHERE deleted_at IS NULL
+		GROUP BY role_id
+	</select>
 </mapper>

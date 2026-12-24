@@ -53,4 +53,12 @@ public class RoleCriteria {
 		example.createCriteria().andIdIn(List.copyOf(ids));
 		return roleMapper.selectByExample(example);
 	}
+
+	/** 削除されていない権限を全件、ID の順に読む（H-01）。 */
+	public List<Role> listAllOrdered() {
+		RoleExample example = new RoleExample();
+		example.createCriteria().andDeletedAtIsNull();
+		example.setOrderByClause("`id`");
+		return roleMapper.selectByExample(example);
+	}
 }
