@@ -55,7 +55,7 @@ app:
   # ログインしたままにする期間
   remember-me-validity: 60d
   password-link:
-    # パスワード再設定のリンクの有効期限
+    # パスワード再設定のリンクと、総務が送り直すリンクの有効期限
     reset-validity: 30m
     # ロックしたときに送るリンクの有効期限
     lock-validity: 30m

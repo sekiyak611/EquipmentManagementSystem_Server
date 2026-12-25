@@ -13,6 +13,6 @@ public class AuthPasswordTokensVerifyRestOutDto {
 	/** 対象のメールアドレス。画面に表示するだけ（画面設計 6章） */
 	private final String email;
 
-	/** リンクの用途（RESET・LOCK・REGISTER）。REGISTER のときだけ、見出しを「パスワードの設定」にする */
+	/** リンクの用途（RESET・LOCK・REGISTER・RESEND）。REGISTER と RESEND のときは、見出しを「パスワードの設定」にする */
 	private final String purpose;
 }

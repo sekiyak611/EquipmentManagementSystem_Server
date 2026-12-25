@@ -18,7 +18,7 @@ public class PasswordLinkTestSupportRequest {
 	@NotBlank
 	private final String email;
 
-	/** 用途（RESET・REGISTER・LOCK） */
+	/** 用途（RESET・REGISTER・LOCK・RESEND） */
 	@NotNull
 	private final PasswordLinkPurpose purpose;
 

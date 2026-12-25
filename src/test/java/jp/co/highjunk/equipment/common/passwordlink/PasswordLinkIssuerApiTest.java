@@ -66,18 +66,21 @@ class PasswordLinkIssuerApiTest extends AuthApiTestBase {
 	}
 
 	@Test
-	@DisplayName("有効期限：RESET・LOCK は30分、REGISTER は3日（作った日時から）")
+	@DisplayName("有効期限：RESET・LOCK・RESEND は30分、REGISTER は3日（作った日時から）")
 	void validityByPurpose() {
 		long userId = userId(IPPAN);
 		issuer.issue(userId, PasswordLinkPurpose.RESET);
 		issuer.issue(userId, PasswordLinkPurpose.LOCK);
 		issuer.issue(userId, PasswordLinkPurpose.REGISTER);
+		issuer.issue(userId, PasswordLinkPurpose.RESEND);
 
 		List<Map<String, Object>> rows = rows(userId);
-		assertThat(rows).hasSize(3);
+		assertThat(rows).hasSize(4);
 		assertThat(minutesToExpire(rows.get(0))).isEqualTo(30);
 		assertThat(minutesToExpire(rows.get(1))).isEqualTo(30);
 		assertThat(minutesToExpire(rows.get(2))).isEqualTo(3 * 24 * 60);
+		assertThat(rows.get(3).get("purpose")).isEqualTo("RESEND");
+		assertThat(minutesToExpire(rows.get(3))).isEqualTo(30);
 	}
 
 	@Test
