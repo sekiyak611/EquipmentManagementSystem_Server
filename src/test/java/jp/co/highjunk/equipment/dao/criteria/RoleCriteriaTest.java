@@ -60,6 +60,16 @@ class RoleCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("findIdByIdForShare：削除されていない権限は ID を返す。削除済み・ないIDは null（G-03。ZPOP-471）")
+	void findIdByIdForShare() {
+		long deleted = deletedRole();
+
+		assertThat(roleCriteria.findIdByIdForShare(ROLE_EMPLOYEE)).isEqualTo(ROLE_EMPLOYEE);
+		assertThat(roleCriteria.findIdByIdForShare(deleted)).isNull();
+		assertThat(roleCriteria.findIdByIdForShare(999_999_999L)).isNull();
+	}
+
+	@Test
 	@DisplayName("listByIdsIncludingDeleted：削除済みも返す。ないIDは出ない。空なら空")
 	void listByIdsIncludingDeleted() {
 		long deleted = deletedRole();
