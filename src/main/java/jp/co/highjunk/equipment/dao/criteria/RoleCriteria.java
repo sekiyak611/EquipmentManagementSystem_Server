@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.dao.entity.Role;
 import jp.co.highjunk.equipment.dao.entity.RoleExample;
+import jp.co.highjunk.equipment.dao.mapper.custom.RoleCustomMapper;
 import jp.co.highjunk.equipment.dao.mapper.RoleMapper;
 import lombok.RequiredArgsConstructor;
 
@@ -20,6 +21,8 @@ import lombok.RequiredArgsConstructor;
 public class RoleCriteria {
 
 	private final RoleMapper roleMapper;
+
+	private final RoleCustomMapper roleCustomMapper;
 
 	/** 権限を1件読む。<strong>削除済みも読む</strong>（今のとおり）。ない（行がない）なら null。 */
 	public Role findByIdIncludingDeleted(long id) {
@@ -90,5 +93,22 @@ public class RoleCriteria {
 	 */
 	public int insert(Role row) {
 		return roleMapper.insertSelective(row);
+	}
+
+	/** 削除されていない権限の行を押さえる（FOR UPDATE。まとまりが終わるまで）。ない・削除済みなら null。 */
+	public Long findIdByIdForUpdate(long id) {
+		return roleCustomMapper.selectIdForUpdate(id);
+	}
+
+	/**
+	 * version が同じで、削除されていない権限を書き換える（H-04。楽観ロック）。
+	 * row は、読んだ行の、変える列だけを書き換えたもの。同じ名前があると、DuplicateKeyException をそのまま通す。
+	 *
+	 * @return 書き換えた件数（0 なら、呼ぶ側が 409）
+	 */
+	public int updateByIdAndVersion(long id, int version, Role row) {
+		RoleExample example = new RoleExample();
+		example.createCriteria().andIdEqualTo(id).andVersionEqualTo(version).andDeletedAtIsNull();
+		return roleMapper.updateByExample(row, example);
 	}
 }

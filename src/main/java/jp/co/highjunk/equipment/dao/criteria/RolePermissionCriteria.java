@@ -58,4 +58,18 @@ public class RolePermissionCriteria {
 		}
 		return rolePermissionCustomMapper.insertList(rows);
 	}
+
+	/**
+	 * その権限の、指定した権限項目の対応を消す（H-04。主キーを指定して消す）。codes が空なら、SQL を出さず 0。
+	 *
+	 * @return 消した件数
+	 */
+	public int deleteByRoleIdAndCodes(long roleId, Collection<String> codes) {
+		if (codes.isEmpty()) {
+			return 0;
+		}
+		RolePermissionExample example = new RolePermissionExample();
+		example.createCriteria().andRoleIdEqualTo(roleId).andPermissionCodeIn(List.copyOf(codes));
+		return rolePermissionMapper.deleteByExample(example);
+	}
 }
