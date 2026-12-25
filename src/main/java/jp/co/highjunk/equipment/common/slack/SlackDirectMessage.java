@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 1通のSlackのDM（詳細設計 common.md 3.13）。文面そのもの（画面設計 9章の①〜⑦）は、送る機能が作って渡す。
+ * 1通のSlackのDM（詳細設計 common.md 3.13）。文面そのもの（画面設計 9章の①〜⑧）は、送る機能が作って渡す。
  */
 @Getter
 @RequiredArgsConstructor

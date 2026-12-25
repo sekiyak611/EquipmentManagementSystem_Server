@@ -44,7 +44,7 @@ public record AppProperties(
 	/**
 	 * パスワード設定用のリンクの設定。
 	 *
-	 * @param resetValidity        再設定のリンクの有効期限
+	 * @param resetValidity        再設定のリンクと、総務が送り直すリンクの有効期限
 	 * @param lockValidity         ロックしたときに送るリンクの有効期限
 	 * @param registrationValidity ユーザ登録のときに送るリンクの有効期限
 	 * @param requestInterval      同じメールアドレスへの再設定の依頼の間隔
