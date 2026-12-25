@@ -11,4 +11,13 @@
 		  AND deleted_at IS NULL
 		FOR UPDATE
 	</select>
+
+	<!-- G-03：ユーザに付ける権限の行を、users に足し終わるまで押さえて、その間に削除されないようにする（G-03 の8章） -->
+	<select id="selectIdForShare" resultType="long">
+		SELECT id
+		FROM roles
+		WHERE id = #{id}
+		  AND deleted_at IS NULL
+		FOR SHARE
+	</select>
 </mapper>

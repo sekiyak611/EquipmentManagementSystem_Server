@@ -14,7 +14,10 @@ import jp.co.highjunk.equipment.common.error.FieldErrorException;
 @Component
 public class UserEntryItemValidator {
 
-	/** 権限を選ぶ人が roleId を入れていないときの文（画面設計 18章） */
+	/**
+	 * 権限を選ぶ人が roleId を入れていないときの文（画面設計 18章）。
+	 * 確かめたあと、足すまでの間に権限が削除されたときも、同じ文にする（UserEntryItemRegistrar）。
+	 */
 	public static final String ROLE_REQUIRED = "権限を選んでください";
 
 	/**

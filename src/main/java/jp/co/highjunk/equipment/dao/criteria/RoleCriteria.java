@@ -101,6 +101,14 @@ public class RoleCriteria {
 	}
 
 	/**
+	 * 削除されていない権限の行を共有で押さえる（FOR SHARE。まとまりが終わるまで。G-03）。ない・削除済みなら null。
+	 * 押さえている間は、ほかの処理がその権限を削除・変更できない。
+	 */
+	public Long findIdByIdForShare(long id) {
+		return roleCustomMapper.selectIdForShare(id);
+	}
+
+	/**
 	 * version が同じで、削除されていない権限を書き換える（H-04。楽観ロック）。
 	 * row は、読んだ行の、変える列だけを書き換えたもの。同じ名前があると、DuplicateKeyException をそのまま通す。
 	 *

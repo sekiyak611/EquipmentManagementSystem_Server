@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jp.co.highjunk.equipment.api.user.entry.item.validator.UserEntryItemValidator;
 import jp.co.highjunk.equipment.api.user.entry.item.validator.UserEntryItemValidatorDto;
 import jp.co.highjunk.equipment.common.constant.PasswordLinkPurpose;
+import jp.co.highjunk.equipment.common.error.FieldErrorException;
 import jp.co.highjunk.equipment.common.passwordlink.IssuedPasswordLink;
 import jp.co.highjunk.equipment.common.passwordlink.PasswordLinkIssuer;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
@@ -47,7 +48,7 @@ public class UserEntryItemRegistrar {
 	 *
 	 * @throws jp.co.highjunk.equipment.common.error.FieldErrorException 重なり・権限がない・権限の入れ忘れ（400）。
 	 *         同時に登録されて重複禁止に当たったときも（5章の No.8）
-	 * @throws IllegalStateException 一般社員の権限が見つからないとき（初期データが壊れている。500）
+	 * @throws IllegalStateException 一般社員の権限が見つからない・削除されているとき（初期データが壊れている。500）
 	 */
 	@Transactional
 	public UserEntryItemRegistered register(UserEntryItemServiceInDto serviceInDto) {
@@ -63,6 +64,7 @@ public class UserEntryItemRegistrar {
 			}
 			roleId = defaultRole.getId();
 		}
+		lockRole(roleId, serviceInDto.isRoleManager());
 
 		LocalDateTime now = LocalDateTime.now(clock);
 		User user = new User();
@@ -84,5 +86,19 @@ public class UserEntryItemRegistrar {
 
 		IssuedPasswordLink link = passwordLinkIssuer.issue(user.getId(), PasswordLinkPurpose.REGISTER);
 		return new UserEntryItemRegistered(user, link);
+	}
+
+	/**
+	 * ユーザに付ける権限の行を、users に足し終わるまで押さえる（詳細設計の4章の6-4・8章。ZPOP-471）。
+	 * {@code @RoleExists} の確かめはロックをかけないので、そのあと足すまでの間に、権限が削除されうる。
+	 */
+	private void lockRole(long roleId, boolean roleManager) {
+		if (roleCriteria.findIdByIdForShare(roleId) != null) {
+			return;
+		}
+		if (!roleManager) {
+			throw new IllegalStateException("一般社員の権限（roles.is_default = true）が削除されています");
+		}
+		throw new FieldErrorException("roleId", UserEntryItemValidator.ROLE_REQUIRED);
 	}
 }

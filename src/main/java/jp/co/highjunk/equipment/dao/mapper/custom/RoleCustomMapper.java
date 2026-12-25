@@ -15,4 +15,10 @@ public interface RoleCustomMapper {
 	 * Example では FOR UPDATE を書けないので、手で書く。
 	 */
 	Long selectIdForUpdate(@Param("id") long id);
+
+	/**
+	 * 削除されていない権限の行を、まとまり（トランザクション）が終わるまで共有で押さえる（FOR SHARE）。なければ null。
+	 * Example では FOR SHARE を書けないので、手で書く。
+	 */
+	Long selectIdForShare(@Param("id") long id);
 }
