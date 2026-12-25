@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,6 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -40,6 +42,7 @@ import jp.co.highjunk.equipment.common.slack.SentSlackMessage;
 import jp.co.highjunk.equipment.common.slack.SlackDirectMessage;
 import jp.co.highjunk.equipment.common.slack.SlackSendResult;
 import jp.co.highjunk.equipment.common.validation.ServiceInDtoChecker;
+import jp.co.highjunk.equipment.dao.criteria.RoleCriteria;
 import jp.co.highjunk.equipment.testsupport.CsrfTestHelper;
 
 /**
@@ -66,6 +69,8 @@ class UserEntryItemApiTest {
 	static final String DENIED = "この操作を行う権限がありません。";
 
 	static final String ROLE_REQUIRED = "権限を選んでください";
+
+	static final String SERVER_ERROR = "問題が発生しました。時間をおいて、もう一度お試しください。続く場合は総務に連絡してください。";
 
 	static final String CODE_DUPLICATED = "このユーザIDはすでに使われています";
 
@@ -239,7 +244,8 @@ class UserEntryItemApiTest {
 
 		send(creator, "{\"userCode\":\"B12345\",\"name\":\"鈴木\",\"email\":\"suzuki@example.com\"}")
 				.andExpect(status().isInternalServerError())
-				.andExpect(jsonPath("$.status").value(500));
+				.andExpect(jsonPath("$.status").value(500))
+				.andExpect(jsonPath("$.message").value(SERVER_ERROR));
 
 		assertNothingAdded(usersBefore);
 	}
@@ -640,18 +646,38 @@ class UserEntryItemApiTest {
 	// ---------------------------------------------------------------- 同時に登録されたとき
 
 	/**
-	 * 確かめ（ServiceInDto のチェック。ServiceInDtoChecker）のあとで、ほかの人が同じ userCode・メールアドレスを足していた場合（詳細設計 8章）。
-	 * 確かめを偽物にして素通りさせ、データベースの重複禁止に当てる。
+	 * 確かめ（ServiceInDto のチェック。ServiceInDtoChecker）のあとで、ほかの人がデータを変えていた場合（詳細設計 4章の6・8章）：
+	 * 同じ userCode・メールアドレスが足されていた、付ける権限が削除されていた。
+	 * 確かめを偽物にして素通りさせ、データベースの重複禁止と、権限の行を押さえる所に当てる。
 	 */
 	@Nested
 	@SpringBootTest
 	@AutoConfigureMockMvc
 	@Transactional
-	@DisplayName("確かめのあとに、ほかの人が同じ userCode・メールアドレスを足していたとき")
+	@DisplayName("確かめのあとに、ほかの人がデータを変えていたとき")
 	class Race {
 
 		@MockitoBean
 		ServiceInDtoChecker serviceInDtoChecker;
+
+		@Test
+		@DisplayName("確かめのあとに権限が削除されていた：400。errors の roleId に「権限を選んでください」。ユーザ・リンク・DM は増えない（ZPOP-471）")
+		void roleDeleted() throws Exception {
+			jdbc.update("INSERT INTO roles (name, is_default, created_at, updated_at, deleted_at)"
+					+ " VALUES ('削除済みの権限', FALSE, NOW(), NOW(), NOW())");
+			long roleId = jdbc.queryForObject("SELECT id FROM roles WHERE name = '削除済みの権限'", Long.class);
+			slack.clear();
+			int usersBefore = count("users");
+
+			send(SOUMU, json("A12345", "山田", "yamada@example.com", roleId))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.message").value(VALIDATION_ERROR))
+					.andExpect(jsonPath("$.errors.length()").value(1))
+					.andExpect(jsonPath("$.errors[0].field").value("roleId"))
+					.andExpect(jsonPath("$.errors[0].message").value(ROLE_REQUIRED));
+
+			assertNothingAdded(usersBefore);
+		}
 
 		@Test
 		@DisplayName("userCode が重複禁止に当たる：400。errors の userCode に「このユーザIDはすでに使われています」。リンク・DM は出ない")
@@ -679,6 +705,39 @@ class UserEntryItemApiTest {
 					.andExpect(jsonPath("$.errors.length()").value(1))
 					.andExpect(jsonPath("$.errors[0].field").value("email"))
 					.andExpect(jsonPath("$.errors[0].message").value(EMAIL_DUPLICATED));
+		}
+	}
+
+	// ---------------------------------------------------------------- 足す直前に、一般社員の権限が削除されていたとき
+
+	/**
+	 * 一般社員の権限を読んだあと、押さえるまでの間に、その権限が削除されていた場合（詳細設計 4章の6-4）。
+	 * 一般社員の権限は削除できないので、状態の不整合として扱う。行を押さえる所だけを差し替えて起こす。
+	 */
+	@Nested
+	@SpringBootTest
+	@AutoConfigureMockMvc
+	@Transactional
+	@DisplayName("足す直前に、一般社員の権限が削除されていたとき")
+	class DefaultRoleGone {
+
+		@MockitoSpyBean
+		RoleCriteria roleCriteria;
+
+		@Test
+		@DisplayName("権限を選べない人が roleId なしで送る：500。ユーザ・リンク・DM は増えない（ZPOP-471）")
+		void serverError() throws Exception {
+			String creator = userWithPermissions("creator@example.com", "USER_CREATE");
+			doReturn(null).when(roleCriteria).findIdByIdForShare(ROLE_EMPLOYEE);
+			slack.clear();
+			int usersBefore = count("users");
+
+			send(creator, "{\"userCode\":\"B12345\",\"name\":\"鈴木\",\"email\":\"suzuki@example.com\"}")
+					.andExpect(status().isInternalServerError())
+					.andExpect(jsonPath("$.status").value(500))
+					.andExpect(jsonPath("$.message").value(SERVER_ERROR));
+
+			assertNothingAdded(usersBefore);
 		}
 	}
 
