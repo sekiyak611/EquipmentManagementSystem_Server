@@ -62,7 +62,7 @@ public class PasswordLinkIssuer {
 	private Duration validity(PasswordLinkPurpose purpose) {
 		AppProperties.PasswordLink setting = appProperties.passwordLink();
 		return switch (purpose) {
-		case RESET -> setting.resetValidity();
+		case RESET, RESEND -> setting.resetValidity();
 		case LOCK -> setting.lockValidity();
 		case REGISTER -> setting.registrationValidity();
 		};
