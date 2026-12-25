@@ -373,6 +373,24 @@ class UserCriteriaTest extends CriteriaTestBase {
 				.containsExactlyInAnyOrder(tuple(1L, 2L), tuple(ROLE_EMPLOYEE, 3L));
 	}
 
+	@Test
+	@DisplayName("countByRoleId：その権限の、削除されていないユーザを数える（ロック中も数える）。いない権限・ない権限は 0（H-05）")
+	void countByRoleId() {
+		long locked = user("ロック中", "locked@example.com", null);
+		jdbc.update("UPDATE users SET locked_at = ? WHERE id = ?", NOW, locked);
+		user("在籍", "active@example.com", null);
+		user("削除済み", "gone@example.com", NOW);
+		jdbc.update("INSERT INTO roles (name, is_default, created_at, updated_at) VALUES (?, FALSE, ?, ?)", "人なし",
+				NOW, NOW);
+		long unused = jdbc.queryForObject("SELECT id FROM roles WHERE name = ?", Long.class, "人なし");
+
+		// 総務は最初の2人（最初の総務の担当者と、開発用のユーザ）。一般社員は開発用のユーザ1人と「ロック中」「在籍」の3人
+		assertThat(userCriteria.countByRoleId(unused)).isZero();
+		assertThat(userCriteria.countByRoleId(1L)).isEqualTo(2);
+		assertThat(userCriteria.countByRoleId(ROLE_EMPLOYEE)).isEqualTo(3);
+		assertThat(userCriteria.countByRoleId(999_999_999L)).isZero();
+	}
+
 	private User newUser(String userCode, String name, String email) {
 		User row = new User();
 		row.setUserCode(userCode);
