@@ -80,6 +80,24 @@ class RolePermissionCriteriaTest extends CriteriaTestBase {
 		assertThat(rolePermissionCriteria.insertAll(List.of())).isZero();
 	}
 
+	@Test
+	@DisplayName("deleteByRoleIdAndCodes：その権限の、指定したコードの行だけを消して、件数を返す。ほかの権限の行は残る（H-04）")
+	void deleteByRoleIdAndCodes() {
+		assertThat(rolePermissionCriteria.deleteByRoleIdAndCodes(ROLE_EMPLOYEE, List.of("LOAN_SELF", "USER_VIEW")))
+				.isEqualTo(1);
+
+		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(ROLE_EMPLOYEE)).containsExactly("CONFIRM_SELF");
+		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(1L)).hasSize(18);
+	}
+
+	@Test
+	@DisplayName("deleteByRoleIdAndCodes：空なら 0 で、何も消さない（条件のない DELETE にしない）")
+	void deleteByRoleIdAndCodesEmpty() {
+		assertThat(rolePermissionCriteria.deleteByRoleIdAndCodes(ROLE_EMPLOYEE, List.of())).isZero();
+
+		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(ROLE_EMPLOYEE)).hasSize(2);
+	}
+
 	private static RolePermission row(long roleId, String code) {
 		RolePermission row = new RolePermission();
 		row.setRoleId(roleId);

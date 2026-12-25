@@ -60,6 +60,35 @@ class RoleCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("findIdByIdForUpdate：削除されていない権限は ID を返す。削除済み・ないIDは null（H-04）")
+	void findIdByIdForUpdate() {
+		long deleted = deletedRole();
+
+		assertThat(roleCriteria.findIdByIdForUpdate(ROLE_EMPLOYEE)).isEqualTo(ROLE_EMPLOYEE);
+		assertThat(roleCriteria.findIdByIdForUpdate(deleted)).isNull();
+		assertThat(roleCriteria.findIdByIdForUpdate(999_999_999L)).isNull();
+	}
+
+	@Test
+	@DisplayName("updateByIdAndVersion：version が同じ、削除されていない行だけを変えて 1 を返す。違えば 0 で変えない（H-04）")
+	void updateByIdAndVersion() {
+		long deleted = deletedRole();
+		Role role = roleCriteria.findById(ROLE_EMPLOYEE);
+		role.setName("社員");
+		role.setVersion(1);
+
+		assertThat(roleCriteria.updateByIdAndVersion(ROLE_EMPLOYEE, 9, role)).isZero();
+		assertThat(jdbc.queryForObject("SELECT name FROM roles WHERE id = ?", String.class, ROLE_EMPLOYEE))
+				.isEqualTo("一般社員");
+
+		assertThat(roleCriteria.updateByIdAndVersion(ROLE_EMPLOYEE, 0, role)).isEqualTo(1);
+		assertThat(jdbc.queryForMap("SELECT name, version, is_default FROM roles WHERE id = ?", ROLE_EMPLOYEE))
+				.containsEntry("name", "社員").containsEntry("version", 1).containsEntry("is_default", true);
+
+		assertThat(roleCriteria.updateByIdAndVersion(deleted, 0, role)).isZero();
+	}
+
+	@Test
 	@DisplayName("findIdByIdForShare：削除されていない権限は ID を返す。削除済み・ないIDは null（G-03。ZPOP-471）")
 	void findIdByIdForShare() {
 		long deleted = deletedRole();
