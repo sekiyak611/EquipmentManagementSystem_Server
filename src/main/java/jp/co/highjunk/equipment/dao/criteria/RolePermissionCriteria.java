@@ -30,6 +30,13 @@ public class RolePermissionCriteria {
 		return rolePermissionMapper.selectByExample(example).stream().map(RolePermission::getPermissionCode).toList();
 	}
 
+	/** その権限項目を持つ、権限のID。 */
+	public List<Long> listRoleIdsByPermissionCode(String code) {
+		RolePermissionExample example = new RolePermissionExample();
+		example.createCriteria().andPermissionCodeEqualTo(code);
+		return rolePermissionMapper.selectByExample(example).stream().map(RolePermission::getRoleId).toList();
+	}
+
 	/** ID の一覧の権限が持つ権限項目を、まとめて読む（H-01）。roleIds が空なら、SQL を出さず空を返す。 */
 	public List<RolePermission> listByRoleIds(Collection<Long> roleIds) {
 		if (roleIds.isEmpty()) {

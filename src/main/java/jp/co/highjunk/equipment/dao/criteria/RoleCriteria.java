@@ -26,6 +26,14 @@ public class RoleCriteria {
 		return roleMapper.selectByPrimaryKey(id);
 	}
 
+	/** 削除されていない権限を1件読む。ない・削除済みなら null。 */
+	public Role findById(long id) {
+		RoleExample example = new RoleExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		List<Role> rows = roleMapper.selectByExample(example);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
 	/** 削除されていない権限があるか。 */
 	public boolean existsById(long id) {
 		RoleExample example = new RoleExample();
