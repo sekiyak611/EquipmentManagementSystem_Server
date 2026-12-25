@@ -89,6 +89,25 @@ class RoleCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("markDeleted：1 を返して論理削除する（deleted_at・updated_at・version・更新者）。名前は変えない。すでに削除済み・ないIDは 0 で変えない（H-05。criteria.md 4.6）")
+	void markDeleted() {
+		long deleted = deletedRole();
+
+		assertThat(roleCriteria.markDeleted(ROLE_EMPLOYEE, 1L, 1, NOW)).isEqualTo(1);
+		assertThat(jdbc.queryForMap("SELECT name, is_default, version, updated_by, deleted_at, updated_at FROM roles "
+				+ "WHERE id = ?", ROLE_EMPLOYEE))
+				.containsEntry("name", "一般社員").containsEntry("is_default", true).containsEntry("version", 1)
+				.containsEntry("deleted_at", NOW).containsEntry("updated_at", NOW)
+				.hasEntrySatisfying("updated_by", id -> assertThat(((Number) id).longValue()).isEqualTo(1L));
+
+		assertThat(roleCriteria.markDeleted(ROLE_EMPLOYEE, 1L, 2, NOW)).isZero();
+		assertThat(roleCriteria.markDeleted(deleted, 1L, 1, NOW)).isZero();
+		assertThat(roleCriteria.markDeleted(999_999_999L, 1L, 1, NOW)).isZero();
+		assertThat(jdbc.queryForObject("SELECT version FROM roles WHERE id = ?", Integer.class, ROLE_EMPLOYEE))
+				.isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("findIdByIdForShare：削除されていない権限は ID を返す。削除済み・ないIDは null（G-03。ZPOP-471）")
 	void findIdByIdForShare() {
 		long deleted = deletedRole();
