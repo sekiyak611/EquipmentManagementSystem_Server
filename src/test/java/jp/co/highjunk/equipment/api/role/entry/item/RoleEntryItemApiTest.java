@@ -2,7 +2,6 @@ package jp.co.highjunk.equipment.api.role.entry.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -224,8 +223,9 @@ class RoleEntryItemApiTest extends RoleApiTestBase {
 		send(SOUMU, "{\"name\":\"\",\"permissionCodes\":[]}")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").value(INVALID))
-				.andExpect(jsonPath("$.errors[*].field").value(containsInAnyOrder("name", "permissionCodes")))
-				.andExpect(jsonPath("$.errors[*].message").value(containsInAnyOrder(NAME_REQUIRED, CODES_REQUIRED)));
+				.andExpect(jsonPath("$.errors.length()").value(2))
+				.andExpect(jsonPath("$.errors[?(@.field == 'name')].message").value(contains(NAME_REQUIRED)))
+				.andExpect(jsonPath("$.errors[?(@.field == 'permissionCodes')].message").value(contains(CODES_REQUIRED)));
 	}
 
 	@Test
@@ -324,6 +324,16 @@ class RoleEntryItemApiTest extends RoleApiTestBase {
 	@DisplayName("権限項目がない人が誤った値を送ると、403 より先に 400（12章の No.13）。足さない")
 	void invalidValueWithoutPermission() throws Exception {
 		send(IPPAN, "{\"name\":\"\",\"permissionCodes\":[\"LOAN_SELF\"]}").andExpect(status().isBadRequest());
+		assertThat(countRoles()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("権限項目がない人が、使われている名前を送っても 403（権限の確かめが、名前の重なりの確かめより先。4章）")
+	void forbiddenBeforeDuplicateCheck() throws Exception {
+		send(IPPAN, body("総務", "LOAN_SELF"))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.message").value(FORBIDDEN))
+				.andExpect(jsonPath("$.errors").value(nullValue()));
 		assertThat(countRoles()).isEqualTo(2);
 	}
 

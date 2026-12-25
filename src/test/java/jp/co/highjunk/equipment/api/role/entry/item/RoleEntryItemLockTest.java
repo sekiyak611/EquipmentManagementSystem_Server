@@ -1,6 +1,9 @@
 package jp.co.highjunk.equipment.api.role.entry.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import jp.co.highjunk.equipment.api.role.entry.item.model.RoleEntryItemRestOutDto;
@@ -25,6 +29,8 @@ import jp.co.highjunk.equipment.api.role.entry.item.service.RoleEntryItemService
 import jp.co.highjunk.equipment.common.constant.PermissionCode;
 import jp.co.highjunk.equipment.common.error.ErrorItem;
 import jp.co.highjunk.equipment.common.error.FieldErrorException;
+import jp.co.highjunk.equipment.dao.criteria.RoleCriteria;
+import jp.co.highjunk.equipment.dao.entity.Role;
 
 /**
  * H-03 どうしが同時に動くとき（詳細設計 role/H-03_権限を作る.md の4章の8・8章）のテスト。
@@ -48,6 +54,9 @@ class RoleEntryItemLockTest {
 	@Autowired
 	RoleEntryItemService service;
 
+	@MockitoSpyBean
+	RoleCriteria roleCriteria;
+
 	@AfterEach
 	void cleanUp() {
 		for (Long id : jdbc.queryForList("SELECT id FROM roles WHERE name IN (?, ?)", Long.class, NAME, OTHER_NAME)) {
@@ -60,6 +69,8 @@ class RoleEntryItemLockTest {
 	@DisplayName("同じ名前：先の人の確定を待たされ、確定したあと、重複禁止に当たって入力欄 name のエラー（「この名前はすでに使われています」のコード E00058）。権限は1つだけ")
 	void sameName() throws Exception {
 		whileOtherHolds(NAME, (create, commit) -> {
+			// 名前の確かめを通って、足すところまで進んだことを確かめる（そのあとで待たされる）
+			verify(roleCriteria, timeout(5000)).insert(any(Role.class));
 			try {
 				create.get(1, TimeUnit.SECONDS);
 				throw new AssertionError("H-03 が待たされずに終わった");

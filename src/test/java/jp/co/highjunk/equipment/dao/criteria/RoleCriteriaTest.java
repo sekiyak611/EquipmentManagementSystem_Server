@@ -121,6 +121,7 @@ class RoleCriteriaTest extends CriteriaTestBase {
 		assertThat(saved.getIsDefault()).isFalse();
 		assertThat(saved.getVersion()).isZero();
 		assertThat(saved.getCreatedBy()).isNull();
+		assertThat(saved.getUpdatedBy()).isNull();
 		assertThat(saved.getDeletedAt()).isNull();
 	}
 
