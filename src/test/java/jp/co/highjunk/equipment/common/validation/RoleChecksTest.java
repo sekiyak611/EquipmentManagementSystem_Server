@@ -21,12 +21,14 @@ import jp.co.highjunk.equipment.common.error.ConflictException;
 import jp.co.highjunk.equipment.common.error.ErrorItem;
 import jp.co.highjunk.equipment.common.error.ErrorMessages;
 import jp.co.highjunk.equipment.common.error.FieldErrorException;
+import jp.co.highjunk.equipment.common.error.NotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 権限のチェック（RoleNameNotDuplicated・RoleChecks・RoleVersionMatches・PermissionManagerRemains）のテスト。
- * 期待する結果の根拠は、詳細設計 role/H-03_権限を作る.md と H-04_権限を変える.md の5章・6章、画面設計 20章の文、データ設計 2章・5.2。
+ * 権限のチェック（RoleNameNotDuplicated・RoleChecks・RoleVersionMatches・PermissionManagerRemains・RoleNotDefault・RoleNotInUse）のテスト。
+ * 期待する結果の根拠は、詳細設計 role/H-03_権限を作る.md・H-04_権限を変える.md・H-05_権限を消す.md の5章・6章、画面設計 20章の文、
+ * データ設計 2章・5.2。
  * ServiceInDtoChecker 経由で、DB を使って確かめる。書き込みは、テストが終わるたびに元に戻す（@Transactional）。
  * 最初からある権限：総務（id 1）・一般社員（id 2）。
  */
@@ -138,6 +140,71 @@ class RoleChecksTest {
 				.doesNotThrowAnyException();
 	}
 
+	@Test
+	@DisplayName("消せる権限（一般社員でなく、使っている人がいない）：守れている")
+	void deletable() {
+		insertRole("経理", null);
+
+		assertThatCode(() -> checker.check(new DeleteDto(roleId("経理")))).doesNotThrowAnyException();
+	}
+
+	@Test
+	@DisplayName("ない権限・削除済みの権限：404")
+	void deleteMissing() {
+		insertRole("削除済み", NOW);
+
+		assertThatThrownBy(() -> checker.check(new DeleteDto(999_999_999L))).isInstanceOf(NotFoundException.class);
+		assertThatThrownBy(() -> checker.check(new DeleteDto(roleId("削除済み")))).isInstanceOf(NotFoundException.class);
+	}
+
+	@Test
+	@DisplayName("一般社員の権限：使っている人がいても、「一般社員の権限は削除できません」のコード E00073（400）")
+	void deleteDefaultRole() {
+		insertUser(2L, "staff@example.com", null);
+
+		assertThatThrownBy(() -> checker.check(new DeleteDto(2L)))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("E00073");
+		assertThat(errorMessages.get("E00073")).isEqualTo("一般社員の権限は削除できません");
+	}
+
+	@Test
+	@DisplayName("使っている人がいる：人数の入った文（400）。ロック中の人は数え、削除済みのユーザは数えない")
+	void deleteUsedRole() {
+		insertRole("経理", null);
+		long id = roleId("経理");
+		insertUser(id, "locked@example.com", null);
+		jdbc.update("UPDATE users SET locked_at = ? WHERE email = 'locked@example.com'", NOW);
+		insertUser(id, "active@example.com", null);
+		insertUser(id, "gone@example.com", NOW);
+
+		assertThatThrownBy(() -> checker.check(new DeleteDto(id)))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage("この権限を使っている人がいるため削除できません（2人）");
+		// 返すときに、もう一度コードとして引いても、文は変わらない
+		assertThat(errorMessages.get("この権限を使っている人がいるため削除できません（2人）"))
+				.isEqualTo("この権限を使っている人がいるため削除できません（2人）");
+	}
+
+	@Test
+	@DisplayName("使っている人が、削除済みのユーザだけ：守れている")
+	void deleteRoleUsedOnlyByDeletedUser() {
+		insertRole("経理", null);
+		insertUser(roleId("経理"), "gone@example.com", NOW);
+
+		assertThatCode(() -> checker.check(new DeleteDto(roleId("経理")))).doesNotThrowAnyException();
+	}
+
+	private long roleId(String name) {
+		return jdbc.queryForObject("SELECT id FROM roles WHERE name = ?", Long.class, name);
+	}
+
+	private void insertUser(long roleId, String email, LocalDateTime deletedAt) {
+		// ユーザID（user_code）は必須で、重ならない値にする
+		String userCode = "H5" + email.substring(0, 4);
+		jdbc.update("INSERT INTO users (user_code, name, email, role_id, deleted_at, created_at, updated_at)"
+				+ " VALUES (?, ?, ?, ?, ?, ?, ?)", userCode, "テスト", email, roleId, deletedAt, NOW, NOW);
+	}
+
 	private static DuplicateKeyException catchDuplicateKey(Runnable action) {
 		try {
 			action.run();
@@ -163,6 +230,16 @@ class RoleChecksTest {
 		private Integer version;
 
 		private List<PermissionCode> permissionCodes;
+	}
+
+	@Getter
+	@AllArgsConstructor
+	static class DeleteDto {
+
+		@RoleExists(groups = ServiceCheckOrder.First.class, payload = ServiceErrorType.NotFound.class)
+		@RoleNotDefault(groups = ServiceCheckOrder.Second.class, payload = ServiceErrorType.BusinessRule.class)
+		@RoleNotInUse(payload = ServiceErrorType.BusinessRule.class)
+		private Long id;
 	}
 
 	@RoleNameNotDuplicated

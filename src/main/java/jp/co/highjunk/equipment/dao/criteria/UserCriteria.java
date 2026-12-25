@@ -192,4 +192,14 @@ public class UserCriteria {
 	public List<RoleUserCount> countGroupByRoleId() {
 		return userCustomMapper.countGroupByRoleId();
 	}
+
+	/**
+	 * その権限を使っている、削除されていないユーザの数（H-05）。ロックされている人も数える
+	 * （{@link #countGroupByRoleId} と同じ人を数える）。行は押さえない。
+	 */
+	public long countByRoleId(long roleId) {
+		UserExample example = new UserExample();
+		example.createCriteria().andRoleIdEqualTo(roleId).andDeletedAtIsNull();
+		return userMapper.countByExample(example);
+	}
 }
