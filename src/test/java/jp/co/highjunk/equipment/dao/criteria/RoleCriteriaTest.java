@@ -1,12 +1,14 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 
 import jp.co.highjunk.equipment.dao.entity.Role;
 import jp.co.highjunk.equipment.testsupport.CriteriaTestBase;
@@ -101,5 +103,36 @@ class RoleCriteriaTest extends CriteriaTestBase {
 		assertThat(roleCriteria.existsByName("一般社員", 1L)).isTrue();
 		assertThat(roleCriteria.existsByName("削除済みの権限", null)).isFalse();
 		assertThat(roleCriteria.existsByName("ない権限", null)).isFalse();
+	}
+
+	@Test
+	@DisplayName("insert：1行足し、row に id が入る。version は初期値の 0。入れていない列は NULL（H-03）")
+	void insert() {
+		Role row = new Role();
+		row.setName("経理");
+		row.setIsDefault(false);
+		row.setCreatedAt(NOW);
+		row.setUpdatedAt(NOW);
+
+		assertThat(roleCriteria.insert(row)).isEqualTo(1);
+
+		Role saved = roleCriteria.findByIdIncludingDeleted(row.getId());
+		assertThat(saved.getName()).isEqualTo("経理");
+		assertThat(saved.getIsDefault()).isFalse();
+		assertThat(saved.getVersion()).isZero();
+		assertThat(saved.getCreatedBy()).isNull();
+		assertThat(saved.getDeletedAt()).isNull();
+	}
+
+	@Test
+	@DisplayName("insert：削除されていない権限と同じ名前は、DuplicateKeyException のまま通す（H-03）")
+	void insertDuplicatedName() {
+		Role row = new Role();
+		row.setName("一般社員");
+		row.setIsDefault(false);
+		row.setCreatedAt(NOW);
+		row.setUpdatedAt(NOW);
+
+		assertThatThrownBy(() -> roleCriteria.insert(row)).isInstanceOf(DuplicateKeyException.class);
 	}
 }

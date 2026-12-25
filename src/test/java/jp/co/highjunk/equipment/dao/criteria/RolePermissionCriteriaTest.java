@@ -50,4 +50,31 @@ class RolePermissionCriteriaTest extends CriteriaTestBase {
 	void listByRoleIdsEmpty() {
 		assertThat(rolePermissionCriteria.listByRoleIds(List.of())).isEmpty();
 	}
+
+	@Test
+	@DisplayName("insertAll：まとめて足し、足した件数を返す（H-03）")
+	void insertAll() {
+		change("INSERT INTO roles (id, name, is_default, created_at, updated_at) VALUES (100, '経理', FALSE, ?, ?)", NOW,
+				NOW);
+
+		int count = rolePermissionCriteria
+				.insertAll(List.of(row(100L, "LOAN_SELF"), row(100L, "EQUIPMENT_VIEW")));
+
+		assertThat(count).isEqualTo(2);
+		assertThat(rolePermissionCriteria.listPermissionCodesByRoleId(100L))
+				.containsExactlyInAnyOrder("LOAN_SELF", "EQUIPMENT_VIEW");
+	}
+
+	@Test
+	@DisplayName("insertAll：空なら 0（SQL を出して失敗しない）")
+	void insertAllEmpty() {
+		assertThat(rolePermissionCriteria.insertAll(List.of())).isZero();
+	}
+
+	private static RolePermission row(long roleId, String code) {
+		RolePermission row = new RolePermission();
+		row.setRoleId(roleId);
+		row.setPermissionCode(code);
+		return row;
+	}
 }
