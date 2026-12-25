@@ -37,6 +37,15 @@ class RolePermissionCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("listRoleIdsByPermissionCode：その権限項目を持つ権限のIDだけを返す（H-04）")
+	void listRoleIdsByPermissionCode() {
+		assertThat(rolePermissionCriteria.listRoleIdsByPermissionCode("PERMISSION_MANAGE")).containsExactly(1L);
+		assertThat(rolePermissionCriteria.listRoleIdsByPermissionCode("LOAN_SELF"))
+				.containsExactlyInAnyOrder(1L, ROLE_EMPLOYEE);
+		assertThat(rolePermissionCriteria.listRoleIdsByPermissionCode("NO_SUCH_CODE")).isEmpty();
+	}
+
+	@Test
 	@DisplayName("listByRoleIds：指定した権限の行だけをまとめて返す。ないIDは出ない（H-01）")
 	void listByRoleIds() {
 		assertThat(rolePermissionCriteria.listByRoleIds(List.of(ROLE_EMPLOYEE, 999_999_999L)))

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,9 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import jp.co.highjunk.equipment.common.constant.PermissionCode;
+import jp.co.highjunk.equipment.common.error.BusinessRuleException;
+import jp.co.highjunk.equipment.common.error.ConflictException;
 import jp.co.highjunk.equipment.common.error.ErrorItem;
 import jp.co.highjunk.equipment.common.error.ErrorMessages;
 import jp.co.highjunk.equipment.common.error.FieldErrorException;
@@ -21,8 +25,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 権限のチェック（RoleNameNotDuplicated・RoleChecks）のテスト。
- * 期待する結果の根拠は、詳細設計 role/H-03_権限を作る.md の5章・6章、画面設計 20章の文、データ設計 2章・5.2。
+ * 権限のチェック（RoleNameNotDuplicated・RoleChecks・RoleVersionMatches・PermissionManagerRemains）のテスト。
+ * 期待する結果の根拠は、詳細設計 role/H-03_権限を作る.md と H-04_権限を変える.md の5章・6章、画面設計 20章の文、データ設計 2章・5.2。
  * ServiceInDtoChecker 経由で、DB を使って確かめる。書き込みは、テストが終わるたびに元に戻す（@Transactional）。
  * 最初からある権限：総務（id 1）・一般社員（id 2）。
  */
@@ -110,6 +114,30 @@ class RoleChecksTest {
 		assertThat(RoleChecks.duplicateKeyToFieldError(original)).isSameAs(original);
 	}
 
+	@Test
+	@DisplayName("version が違う：409 のコード E00075（権限を管理できる人の確かめより先）。文はメッセージ一覧のとおり")
+	void versionMismatch() {
+		assertThatThrownBy(() -> checker.check(new UpdateDto(1L, 99, List.of(PermissionCode.LOAN_SELF))))
+				.isInstanceOf(ConflictException.class).hasMessage("E00075");
+		assertThat(errorMessages.get("E00075"))
+				.isEqualTo("ほかの人が先にこの権限を更新しました。画面を開き直して、最新の内容を確かめてください。");
+	}
+
+	@Test
+	@DisplayName("「権限を管理する」を持つ唯一の権限（総務）から外す：決まりに合わない操作（400）のコード E00074")
+	void lastManagerRole() {
+		assertThatThrownBy(() -> checker.check(new UpdateDto(1L, 0, List.of(PermissionCode.LOAN_SELF))))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("E00074");
+		assertThat(errorMessages.get("E00074")).isEqualTo("権限を管理できる人がいなくなるため保存できません");
+	}
+
+	@Test
+	@DisplayName("version が同じで、「権限を管理する」を残す：守れている")
+	void updateAllowed() {
+		assertThatCode(() -> checker.check(new UpdateDto(1L, 0, List.of(PermissionCode.PERMISSION_MANAGE))))
+				.doesNotThrowAnyException();
+	}
+
 	private static DuplicateKeyException catchDuplicateKey(Runnable action) {
 		try {
 			action.run();
@@ -122,6 +150,19 @@ class RoleChecksTest {
 	private void insertRole(String name, LocalDateTime deletedAt) {
 		jdbc.update("INSERT INTO roles (name, is_default, deleted_at, created_at, updated_at) VALUES (?, FALSE, ?, ?, ?)",
 				name, deletedAt, NOW, NOW);
+	}
+
+	@RoleVersionMatches(groups = ServiceCheckOrder.Second.class, payload = ServiceErrorType.Conflict.class)
+	@PermissionManagerRemains(payload = ServiceErrorType.BusinessRule.class)
+	@Getter
+	@AllArgsConstructor
+	static class UpdateDto implements RoleVersionMatches.Target, PermissionManagerRemains.Target {
+
+		private Long id;
+
+		private Integer version;
+
+		private List<PermissionCode> permissionCodes;
 	}
 
 	@RoleNameNotDuplicated

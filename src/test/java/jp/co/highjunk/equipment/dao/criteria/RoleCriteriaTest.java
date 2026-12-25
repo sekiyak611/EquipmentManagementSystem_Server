@@ -40,6 +40,16 @@ class RoleCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("findById：削除されていない権限だけ返す。削除済み・ないIDは null（H-04）")
+	void findById() {
+		long deleted = deletedRole();
+
+		assertThat(roleCriteria.findById(ROLE_EMPLOYEE).getName()).isEqualTo("一般社員");
+		assertThat(roleCriteria.findById(deleted)).isNull();
+		assertThat(roleCriteria.findById(999_999_999L)).isNull();
+	}
+
+	@Test
 	@DisplayName("existsById：削除されていない権限だけ true。削除済み・ないIDは false")
 	void existsById() {
 		long deleted = deletedRole();
