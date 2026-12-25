@@ -1,5 +1,6 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
@@ -118,5 +119,21 @@ public class RoleCriteria {
 		RoleExample example = new RoleExample();
 		example.createCriteria().andIdEqualTo(id).andVersionEqualTo(version).andDeletedAtIsNull();
 		return roleMapper.updateByExample(row, example);
+	}
+
+	/**
+	 * 削除されていない権限を論理削除する（H-05）。version は新しい値を呼ぶ側が渡す。
+	 *
+	 * @return 書き換えた件数（0 なら、呼ぶ側が NotFoundException）
+	 */
+	public int markDeleted(long id, Long updatedBy, int version, LocalDateTime now) {
+		Role row = new Role();
+		row.setDeletedAt(now);
+		row.setUpdatedAt(now);
+		row.setUpdatedBy(updatedBy);
+		row.setVersion(version);
+		RoleExample example = new RoleExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return roleMapper.updateByExampleSelective(row, example);
 	}
 }
