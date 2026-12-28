@@ -88,6 +88,8 @@ class EquipmentManagementCreateTemplateApiTest {
 	@Test
 	@DisplayName("成功：200。見出しと、備品1件を1行。管理番号の順。日付は yyyy/MM/dd、値がない列と確認日は空")
 	void csv() throws Exception {
+		// 12月の末は、週の年（YYYY）と暦の年がずれる日。年の書き方の誤りに気づけるようにする
+		equipment("D001", PC, "MANAGED", LocalDate.of(2025, 12, 29), null, null);
 		equipment("C010", MOUSE, "MANAGED", null, null, null);
 		equipment("C002", MOUSE, "MANAGED", null, null, null);
 		equipment("B001", MONITOR, "MANAGED", LocalDate.of(2026, 10, 5), "EIZO", "EV2485, 24型");
@@ -100,7 +102,8 @@ class EquipmentManagementCreateTemplateApiTest {
 				+ "A001,PC,DELL,OptiPlex 7010,2026/01/05,\r\n"
 				+ "B001,モニター,EIZO,\"EV2485, 24型\",2026/10/05,\r\n"
 				+ "C002,マウス,,,,\r\n"
-				+ "C010,マウス,,,,\r\n");
+				+ "C010,マウス,,,,\r\n"
+				+ "D001,PC,,,2025/12/29,\r\n");
 	}
 
 	@Test
