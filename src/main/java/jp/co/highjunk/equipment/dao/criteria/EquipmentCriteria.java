@@ -111,6 +111,21 @@ public class EquipmentCriteria {
 	}
 
 	/**
+	 * 管理中（MANAGED）で削除されていない備品のうち、ID が excludedIds にないものを、管理番号の順に読む（E-01）。
+	 * excludedIds が空なら、除く条件を付けない（空の IN は SQL の誤りになるため）。
+	 */
+	public List<Equipment> listManagedExcludingIds(Collection<Long> excludedIds) {
+		EquipmentExample example = new EquipmentExample();
+		EquipmentExample.Criteria criteria = example.createCriteria()
+				.andStatusEqualTo(EquipmentStatus.MANAGED.name()).andDeletedAtIsNull();
+		if (!excludedIds.isEmpty()) {
+			criteria.andIdNotIn(List.copyOf(excludedIds));
+		}
+		example.setOrderByClause("management_no ASC, id ASC");
+		return equipmentMapper.selectByExample(example);
+	}
+
+	/**
 	 * ID で、備品をまとめて押さえて読む（FOR UPDATE。主キー＝備品の ID の昇順）。
 	 * B-04 の、このまとまりの最初の読みにする（普通の SELECT を前に挟まない。障害 ZPOP-434）。
 	 */
