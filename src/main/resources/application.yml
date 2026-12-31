@@ -12,6 +12,12 @@ spring:
   jackson:
     # 日時を日本時間で返す（docs/API設計.md 2.1）
     time-zone: Asia/Tokyo
+  servlet:
+    multipart:
+      # アップロードを Spring が受け付ける上限。画面設計の上限（app.csv-max-size＝1MB）を超えたファイルも、
+      # チェック（common.validation の @CsvFile）まで届くように、大きくしておく（詳細設計 common.md 3.25）
+      max-file-size: 10MB
+      max-request-size: 11MB
   messages:
     # エラー・警告の文（コード = 文）。読むのは common.error.ErrorMessages（詳細設計 common.md 3.21）
     basename: errormessage
@@ -38,6 +44,10 @@ mybatis:
     map-underscore-to-camel-case: true
 
 server:
+  tomcat:
+    # アップロードの1項目の見出し（ファイル名を含む）の上限。既定の 512 バイトでは、長い日本語のファイル名が
+    # 超えてしまい、小さいファイルでも「大きすぎます」になる（詳細設計 common.md 3.25）
+    max-part-header-size: 2KB
   servlet:
     session:
       cookie:
