@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -92,6 +93,16 @@ public class GlobalExceptionHandler {
 			MethodArgumentTypeMismatchException.class })
 	public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception ex) {
 		return respond(HttpStatus.BAD_REQUEST, ApiMessages.VALIDATION_ERROR, null);
+	}
+
+	/**
+	 * アップロードしたファイルが、Spring の受け付ける上限（spring.servlet.multipart）を超えた（詳細設計 common.md 3.25）。
+	 * ここまで大きいファイルは、CsvFile のチェックに届かないので、同じ形・同じ文で返す。
+	 */
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ResponseEntity<ApiResponse<Void>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+		return respond(HttpStatus.BAD_REQUEST, ApiMessages.VALIDATION_ERROR,
+				List.of(ErrorItem.ofField("file", errorMessages.get("E00047"))));
 	}
 
 	/**

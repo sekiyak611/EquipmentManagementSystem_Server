@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -72,6 +73,12 @@ class ErrorTestController {
 	@GetMapping("/api/test-errors/deadlock")
 	ApiResponse<Void> deadlock() {
 		throw new DeadlockLoserDataAccessException("画面に出してはいけない詳しい中身", null);
+	}
+
+	/** 大きさの上限を確かめる（MultipartLimitTest）。/api の外にあるので、ログインは要らない。 */
+	@PostMapping("/test-errors/upload")
+	ApiResponse<Long> upload(@RequestParam("file") MultipartFile file) {
+		return ApiResponse.ok(file.getSize());
 	}
 
 	@GetMapping("/api/test-errors/permission")
