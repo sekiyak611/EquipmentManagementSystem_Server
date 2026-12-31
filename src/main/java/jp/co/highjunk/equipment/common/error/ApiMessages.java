@@ -15,6 +15,9 @@ public final class ApiMessages {
 	/** CSVの行にエラーがある（400） */
 	public static final String CSV_ERROR = "エラーがあったため、更新していません。直してからもう一度アップロードしてください。";
 
+	/** 一括登録（I-01〜I-03）のCSVの行にエラーがある（400。メッセージ一覧 E00104） */
+	public static final String CSV_ENTRY_ERROR = "エラーがあったため、登録していません。直してからもう一度アップロードしてください。";
+
 	/** ログインしていない（401） */
 	public static final String UNAUTHORIZED = "ログインしてください。";
 
