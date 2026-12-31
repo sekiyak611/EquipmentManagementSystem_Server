@@ -3,6 +3,8 @@ package jp.co.highjunk.equipment.api.role.entry.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
 import java.util.List;
@@ -18,6 +20,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import jp.co.highjunk.equipment.api.role.entry.item.service.RoleEntryItemService;
 import jp.co.highjunk.equipment.api.role.entry.item.service.RoleEntryItemServiceInDto;
 import jp.co.highjunk.equipment.common.constant.PermissionCode;
+import jp.co.highjunk.equipment.dao.criteria.RoleCriteria;
 import jp.co.highjunk.equipment.dao.criteria.RolePermissionCriteria;
 
 /**
@@ -39,6 +42,9 @@ class RoleEntryItemFailureTest {
 	@MockitoSpyBean
 	RolePermissionCriteria rolePermissionCriteria;
 
+	@MockitoSpyBean
+	RoleCriteria roleCriteria;
+
 	@AfterEach
 	void cleanUp() {
 		List<Long> ids = jdbc.queryForList("SELECT id FROM roles WHERE name = ?", Long.class, NAME);
@@ -58,6 +64,32 @@ class RoleEntryItemFailureTest {
 				.entry(new RoleEntryItemServiceInDto(NAME, List.of(PermissionCode.LOAN_SELF), userId)))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("権限項目の追加の失敗");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM roles WHERE name = ?", Long.class, NAME)).isZero();
+	}
+
+	@Test
+	@DisplayName("順番の行にする一般社員の権限が見つからない：状態の不整合（500 になる例外）で、何も足さない（4章の6）")
+	void failsWhenDefaultRoleNotFound() {
+		doReturn(null).when(roleCriteria).findDefault();
+
+		assertFailsWithoutAddingRole();
+	}
+
+	@Test
+	@DisplayName("順番の行が、押さえる直前に無くなっていた：状態の不整合（500 になる例外）で、何も足さない（4章の6）")
+	void failsWhenDefaultRoleCannotBeLocked() {
+		doReturn(null).when(roleCriteria).findIdByIdForShare(anyLong());
+
+		assertFailsWithoutAddingRole();
+	}
+
+	private void assertFailsWithoutAddingRole() {
+		long userId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'soumu@example.com'", Long.class);
+
+		assertThatThrownBy(() -> service
+				.entry(new RoleEntryItemServiceInDto(NAME, List.of(PermissionCode.LOAN_SELF), userId)))
+				.isInstanceOf(IllegalStateException.class);
 
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM roles WHERE name = ?", Long.class, NAME)).isZero();
 	}
