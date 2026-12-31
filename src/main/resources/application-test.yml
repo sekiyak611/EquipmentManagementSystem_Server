@@ -18,4 +18,8 @@ spring:
 app:
   test-support:
     enabled: true
+  reminder-job:
+    # 自動テストでは、時刻が来ても勝手に動かさない（テストから ReminderJob#run を呼ぶ）
+    enabled: false
+    send-interval: 0ms
 
