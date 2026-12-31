@@ -71,6 +71,31 @@ public class UserCriteria {
 		return userMapper.insertSelective(row);
 	}
 
+	/**
+	 * ユーザIDで、削除されていないユーザをまとめて読む（I-01）。大文字と小文字は区別する。userCodes が空なら、SQL を出さず空を返す。
+	 */
+	public List<User> listByUserCodes(Collection<String> userCodes) {
+		if (userCodes.isEmpty()) {
+			return List.of();
+		}
+		UserExample example = new UserExample();
+		example.createCriteria().andUserCodeIn(List.copyOf(userCodes)).andDeletedAtIsNull();
+		return userMapper.selectByExample(example);
+	}
+
+	/**
+	 * メールアドレスで、削除されていないユーザをまとめて読む（I-01）。呼ぶ側が小文字にしてから渡す。
+	 * emails が空なら、SQL を出さず空を返す。
+	 */
+	public List<User> listByEmails(Collection<String> emails) {
+		if (emails.isEmpty()) {
+			return List.of();
+		}
+		UserExample example = new UserExample();
+		example.createCriteria().andEmailIn(List.copyOf(emails)).andDeletedAtIsNull();
+		return userMapper.selectByExample(example);
+	}
+
 	/** 削除されていないユーザを1件読む。ない・削除済みなら null。 */
 	public User findById(long id) {
 		UserExample example = new UserExample();
