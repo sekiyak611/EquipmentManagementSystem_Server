@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -62,6 +63,9 @@ import lombok.Getter;
 class UserImporterItemLockTest {
 
 	private static final String SOUMU = "soumu@example.com";
+
+	/** 最初のデータの、総務の権限 */
+	private static final long SOUMU_ROLE_ID = 1L;
 
 	/** 最初のデータの、一般社員の権限（順番の行） */
 	private static final long IPPAN_ROLE_ID = 2L;
@@ -150,7 +154,10 @@ class UserImporterItemLockTest {
 			assertThat(beforeInsert.await(10, TimeUnit.SECONDS)).isTrue();
 
 			Future<Result> second = executor.submit(() -> importCsv(csrf, line("w1", "")));
+			// 順番の行を押さえに来て（2回目）、そこで待つ。ほかの権限の行は、先の取り込みの1回だけ
+			verify(roleCriteria, timeout(5000).times(2)).findIdByIdForUpdate(IPPAN_ROLE_ID);
 			assertStillWaiting(second);
+			verify(roleCriteria, times(1)).findIdByIdForUpdate(SOUMU_ROLE_ID);
 
 			go.countDown();
 			assertThat(first.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(201);
@@ -286,7 +293,10 @@ class UserImporterItemLockTest {
 			assertThat(beforeInsert.await(10, TimeUnit.SECONDS)).isTrue();
 
 			Future<Result> deletion = executor.submit(() -> deleteRole(csrf, roleId));
+			// H-05 は順番の行で待つ（消す権限の行は、取り込みの1回だけ）
+			verify(roleCriteria, timeout(5000).times(2)).findIdByIdForUpdate(IPPAN_ROLE_ID);
 			assertStillWaiting(deletion);
+			verify(roleCriteria, times(1)).findIdByIdForUpdate(roleId);
 
 			go.countDown();
 			assertThat(importing.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(201);

@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -317,7 +321,8 @@ class UserImporterItemApiTest extends RoleApiTestBase {
 		String code30 = "A".repeat(30);
 		String name51 = "あ".repeat(51);
 		String local = "a".repeat(64);
-		String email255 = local + "@" + ("b".repeat(60) + ".").repeat(3) + "c".repeat(4) + ".com";
+		String email255 = local + "@" + ("b".repeat(60) + ".").repeat(3) + "c".repeat(3) + ".com";
+		assertThat(email255).hasSize(255);
 		return List.of(
 				new Object[] { ",山田,a@i01.example.com,", List.of(CODE_REQUIRED) },
 				new Object[] { "　,山田,a@i01.example.com,", List.of(CODE_REQUIRED) },
@@ -447,6 +452,9 @@ class UserImporterItemApiTest extends RoleApiTestBase {
 
 		expectRowErrors(upload(csv("I01p1,山田,p1@i01.example.com,", "S00001,鈴木,p2@i01.example.com,")),
 				List.of(error(3, CODE_USED)));
+
+		// 読みの確かめ（Validator）ではなく、INSERT の重複禁止で見つけたこと
+		verify(userCriteria, times(2)).insert(any());
 	}
 
 	@Test
@@ -455,6 +463,8 @@ class UserImporterItemApiTest extends RoleApiTestBase {
 		doReturn(List.of()).when(userCriteria).listByEmails(anyCollection());
 
 		expectRowErrors(upload(csv("I01p3,山田,soumu@example.com,")), List.of(error(2, EMAIL_USED)));
+
+		verify(userCriteria, times(1)).insert(any());
 	}
 
 	@Test
@@ -506,6 +516,24 @@ class UserImporterItemApiTest extends RoleApiTestBase {
 		doReturn(null).when(roleCriteria).findIdByIdForUpdate(roleId);
 
 		expectRowErrors(upload(csv("I01v3,山田,v3@i01.example.com,I01消える")), List.of(error(2, NO_ROLE)));
+	}
+
+	@Test
+	@DisplayName("行を押さえる順：一般社員の権限（順番の行）が最初、そのあと、ほかの権限を ID の小さい順（8章）")
+	void lockOrder() throws Exception {
+		// 名前の順と ID の順が逆になる2つ
+		long first = insertRole("I01順B", null);
+		long second = insertRole("I01順A", null);
+
+		upload(csv("I01w1,山田,w1@i01.example.com,")).andExpect(status().isCreated());
+
+		InOrder order = inOrder(roleCriteria, userCriteria);
+		order.verify(roleCriteria).findIdByIdForUpdate(IPPAN_ROLE_ID);
+		order.verify(roleCriteria).findIdByIdForUpdate(SOUMU_ROLE_ID);
+		order.verify(roleCriteria).findIdByIdForUpdate(first);
+		order.verify(roleCriteria).findIdByIdForUpdate(second);
+		// 全部押さえてから、ユーザを足す
+		order.verify(userCriteria).insert(any());
 	}
 
 	// ---------- 認証・認可 ----------

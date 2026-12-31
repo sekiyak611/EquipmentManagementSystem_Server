@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -70,6 +72,9 @@ class UserImporterItemTransactionTest {
 		doReturn(List.of()).when(userCriteria).listByEmails(anyCollection());
 
 		importCsv("IT1,山田,it1@example.com,", "S00001,鈴木,it2@example.com,").andExpect(status().isBadRequest());
+
+		// 1行目を足したあと、2行目の INSERT で重複禁止に当たったこと
+		verify(userCriteria, times(2)).insert(ArgumentMatchers.any());
 
 		assertNothingAdded();
 	}
