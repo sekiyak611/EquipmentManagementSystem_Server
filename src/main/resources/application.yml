@@ -62,6 +62,10 @@ app:
   time-zone: Asia/Tokyo
   # 催促の処理を動かす時刻（秒 分 時 日 月 曜日）
   reminder-cron: "0 0 9 * * *"
+  # 催促の定期実行（batch.reminder）の設定
+  reminder-job:
+    # DMを1人ずつ送るときの間隔（API設計 6章）
+    send-interval: 1500ms
   # ログインしたままにする期間
   remember-me-validity: 60d
   password-link:
