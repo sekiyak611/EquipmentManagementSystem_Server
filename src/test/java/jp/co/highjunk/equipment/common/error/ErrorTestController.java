@@ -65,6 +65,12 @@ class ErrorTestController {
 		throw new CsvErrorException(List.of(ErrorItem.ofCsvRow(12, "D003", "不明の備品です。")));
 	}
 
+	@GetMapping("/api/test-errors/csv-entry")
+	ApiResponse<Void> csvEntry() {
+		throw new CsvErrorException(ApiMessages.CSV_ENTRY_ERROR,
+				List.of(ErrorItem.ofCsvRow(3, null, "氏名を入力してください")));
+	}
+
 	@GetMapping("/api/test-errors/unexpected")
 	ApiResponse<Void> unexpected() {
 		throw new IllegalStateException("画面に出してはいけない詳しい中身");

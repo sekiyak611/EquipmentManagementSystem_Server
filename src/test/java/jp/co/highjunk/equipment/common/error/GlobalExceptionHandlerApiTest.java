@@ -156,6 +156,17 @@ class GlobalExceptionHandlerApiTest {
 	}
 
 	@Test
+	@DisplayName("一括登録のCSVの行のエラー：400。全体の文は「登録していません」。管理番号は出さない")
+	void csvEntryError() throws Exception {
+		mockMvc.perform(get("/api/test-errors/csv-entry"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("エラーがあったため、登録していません。直してからもう一度アップロードしてください。"))
+				.andExpect(jsonPath("$.errors[0].row").value(3))
+				.andExpect(jsonPath("$.errors[0].managementNo").doesNotExist())
+				.andExpect(jsonPath("$.errors[0].message").value("氏名を入力してください"));
+	}
+
+	@Test
 	@DisplayName("思いがけない不具合：500。詳しい中身は返さない")
 	void unexpected() throws Exception {
 		mockMvc.perform(get("/api/test-errors/unexpected"))

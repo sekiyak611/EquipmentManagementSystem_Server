@@ -12,4 +12,9 @@ public class CsvErrorException extends ApiException {
 	public CsvErrorException(List<ErrorItem> rowErrors) {
 		super(HttpStatus.BAD_REQUEST, ApiMessages.CSV_ERROR, rowErrors);
 	}
+
+	/** 全体の文が「更新していません」でないとき（一括登録は ApiMessages.CSV_ENTRY_ERROR） */
+	public CsvErrorException(String message, List<ErrorItem> rowErrors) {
+		super(HttpStatus.BAD_REQUEST, message, rowErrors);
+	}
 }
