@@ -69,6 +69,37 @@ class UserCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("listByUserCodes：渡したユーザIDの、削除されていないユーザだけを返す。大文字と小文字は区別する（I-01）")
+	void listByUserCodes() {
+		long first = user("山田", "yamada@example.com", null);
+		long second = user("鈴木", "suzuki@example.com", null);
+		long deleted = user("削除済み", "deleted@example.com", NOW);
+		long other = user("対象外", "other@example.com", null);
+		change("UPDATE users SET user_code = 'Ls1' WHERE id = ?", first);
+		change("UPDATE users SET user_code = 'Ls2' WHERE id = ?", second);
+		change("UPDATE users SET user_code = 'Ls3' WHERE id = ?", deleted);
+		change("UPDATE users SET user_code = 'Ls4' WHERE id = ?", other);
+
+		assertThat(userCriteria.listByUserCodes(List.of("Ls1", "Ls2", "Ls3", "ls4", "Ls9"))).extracting(User::getId)
+				.containsExactlyInAnyOrder(first, second);
+		assertThat(userCriteria.listByUserCodes(List.of())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("listByEmails：渡したメールアドレスの、削除されていないユーザだけを返す（I-01）")
+	void listByEmails() {
+		long first = user("山田", "yamada@example.com", null);
+		long second = user("鈴木", "suzuki@example.com", null);
+		user("削除済み", "deleted@example.com", NOW);
+		user("対象外", "other@example.com", null);
+
+		assertThat(userCriteria.listByEmails(
+				List.of("yamada@example.com", "suzuki@example.com", "deleted@example.com", "none@example.com")))
+				.extracting(User::getId).containsExactlyInAnyOrder(first, second);
+		assertThat(userCriteria.listByEmails(List.of())).isEmpty();
+	}
+
+	@Test
 	@DisplayName("existsByUserCode：同じユーザIDの削除済みの行と、削除されていない行が両方あっても、削除されていない行を見て true（削除したユーザのIDを使い直したあとの状態）")
 	void existsByUserCodeWithReusedCode() {
 		long deleted = user("削除済み", "old@example.com", NOW);
