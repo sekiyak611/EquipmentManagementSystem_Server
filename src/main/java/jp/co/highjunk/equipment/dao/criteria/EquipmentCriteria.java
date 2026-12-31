@@ -126,8 +126,22 @@ public class EquipmentCriteria {
 	}
 
 	/**
+	 * 管理番号で、削除されていない備品をまとめて読む（E-02。行は押さえない）。
+	 * managementNos が空なら、SQL を出さず空を返す。
+	 */
+	public List<Equipment> listByManagementNos(Collection<String> managementNos) {
+		if (managementNos.isEmpty()) {
+			return List.of();
+		}
+		EquipmentExample example = new EquipmentExample();
+		example.createCriteria().andManagementNoIn(List.copyOf(managementNos)).andDeletedAtIsNull();
+		return equipmentMapper.selectByExample(example);
+	}
+
+	/**
 	 * ID で、備品をまとめて押さえて読む（FOR UPDATE。主キー＝備品の ID の昇順）。
 	 * B-04 の、このまとまりの最初の読みにする（普通の SELECT を前に挟まない。障害 ZPOP-434）。
+	 * E-02 は、ID を知るための普通の読みが先で、判断にはここで読んだ値だけを使う（E-02 の8章）。
 	 */
 	public List<Equipment> listByIdsForUpdate(List<Long> ids) {
 		return equipmentCustomMapper.selectByIdsForUpdate(ids);
