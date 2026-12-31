@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import jp.co.highjunk.equipment.api.role.entry.item.model.RoleEntryItemRestOutDto;
@@ -23,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * H-03 権限を作るの業務の処理の中身（詳細設計 role/H-03_権限を作る.md の4章）。
- * 名前の確かめから、権限と権限項目の追加までを1つのまとまりにする（8章）。
+ * 順番の行を押さえてから、名前の確かめ、権限と権限項目の追加までを1つのまとまりにする（8章）。
  */
 @Service
 @RequiredArgsConstructor
@@ -42,8 +43,9 @@ public class RoleEntryItemServiceImpl implements RoleEntryItemService {
 	private final Clock clock;
 
 	@Override
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public RoleEntryItemRestOutDto entry(RoleEntryItemServiceInDto serviceInDto) {
+		lockOrderRow();
 		serviceInDtoChecker.check(serviceInDto);
 
 		LocalDateTime now = LocalDateTime.now(clock);
@@ -75,6 +77,18 @@ public class RoleEntryItemServiceImpl implements RoleEntryItemService {
 		log.info("権限を追加しました（id={}, name={}, permissionCodes={}）", role.getId(), role.getName(), codes);
 		// 作ったばかりで、割り当てた人はいないので、人数は 0
 		return new RoleEntryItemRestOutDto(role.getId(), role.getName(), items, 0);
+	}
+
+	/**
+	 * 一般社員の権限の行（順番の行）を FOR SHARE で押さえる（8章）。ユーザの取り込み（I-01）や H-04・H-05 が
+	 * この行を FOR UPDATE で押さえている間は、何も押さえずに、終わるまで待つ。取り込みの途中で権限が増えないようにするため。
+	 * 一般社員の権限がないのは、最初のデータが壊れているときだけ（500）。
+	 */
+	private void lockOrderRow() {
+		Role defaultRole = roleCriteria.findDefault();
+		if (defaultRole == null || roleCriteria.findIdByIdForShare(defaultRole.getId()) == null) {
+			throw new IllegalStateException("一般社員の権限がありません");
+		}
 	}
 
 	private static RolePermission rolePermission(long roleId, String code) {
