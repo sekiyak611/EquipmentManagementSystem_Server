@@ -74,6 +74,7 @@ class EquipmentReminderSearchItemDetailsApiTest extends EquipmentReminderApiTest
 				.andExpect(jsonPath("$.data.items[1].*", hasSize(6)))
 				.andExpect(jsonPath("$.data.items[1].id").value((int) success))
 				.andExpect(jsonPath("$.data.items[1].recipientName").value(userName(soumu)))
+				.andExpect(jsonPath("$.data.items[1].managementNos", empty()))
 				.andExpect(jsonPath("$.data.items[1].result").value("SUCCESS"))
 				.andExpect(jsonPath("$.data.items[1].failureReason").value(nullValue()));
 	}
@@ -91,14 +92,17 @@ class EquipmentReminderSearchItemDetailsApiTest extends EquipmentReminderApiTest
 	}
 
 	@Test
-	@DisplayName("すべての月・すべての回の記録を出す。送り直した月は、同じ人が2行以上出る")
+	@DisplayName("すべての月・すべての回の記録を出す（途中で止まった回も）。送り直した月は、同じ人が2行以上出る")
 	void allRuns() throws Exception {
 		long october = insertRun("2026-10", "2026-10-23 09:00:00", "2026-10-23 09:00:03", 1, 0);
 		long lastMonth = insertLog(october, ippan, "2026-10-23 09:00:01", "SUCCESS", null);
 		long firstTry = failure(ippan, "2026-11-25 09:00:01");
 		long retry = success(ippan, "2026-11-26 09:00:01");
+		// 途中で止まった回（終えた日時が空）。まだ送っていない人は、記録の上では失敗
+		long unfinished = insertRun("2026-09", "2026-09-25 09:00:00", null, 0, 1);
+		long stopped = insertLog(unfinished, ippan, "2026-09-25 09:00:00", "FAILURE", "Slackへの送信に失敗しました");
 
-		expectIds(search(), retry, firstTry, lastMonth);
+		expectIds(search(), retry, firstTry, lastMonth, stopped);
 	}
 
 	@Test
@@ -136,10 +140,13 @@ class EquipmentReminderSearchItemDetailsApiTest extends EquipmentReminderApiTest
 	void recipientName() throws Exception {
 		long hanako = success(insertUser("Tanaka Hanako", "hanako@example.com", false), "2026-11-25 09:00:01");
 		success(insertUser("Suzuki Taro", "taro@example.com", false), "2026-11-25 09:00:03");
+		long jiro = success(insertUser("Tanaka Jiro", "jiro@example.com", false), "2026-11-25 09:00:05");
 
 		expectIds(search("recipientName", "\u3000 naka han \u3000"), hanako)
 				.andExpect(jsonPath("$.data.totalCount").value(1));
-		expectIds(search("recipientName", "TANAKA"), hanako);
+		// 2人以上が当たれば、全員の記録を出す
+		expectIds(search("recipientName", "TANAKA"), jiro, hanako)
+				.andExpect(jsonPath("$.data.totalCount").value(2));
 	}
 
 	@ParameterizedTest(name = "{0} は文字として探す")
