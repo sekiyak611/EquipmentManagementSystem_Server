@@ -532,6 +532,46 @@ class EquipmentManagementImporterItemOnLoanLockTest {
 		}
 	}
 
+	// ---------------------------------------------------------------- ⑦ 取り込みの途中の、別の備品の B-03 の返却
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@DisplayName("⑦ 返却した直後の備品を取り込む途中の、別の備品の B-03 の返却：503 にならず、取り込みは 201、返却は 200（CSV の行が ID の順でも逆でも）")
+	void returnOtherEquipmentDuringImport(boolean reverseOrder) throws Exception {
+		long first = equipment("I3L-k1");
+		long last = equipment("I3L-k2");
+		// 返す備品の ID は、取り込む2つより大きい
+		long other = equipment("I3L-k3");
+		long loanId = activeLoan(other);
+		Snapshot snapshot = new Snapshot();
+		Gate gate = new Gate();
+		ExecutorService executor = Executors.newFixedThreadPool(3);
+		try {
+			snapshot.open(executor);
+			returnedToday(first);
+			returnedToday(last);
+			stopBeforeInsert(gate, 2);
+			Future<Result> importing = executor.submit(() -> reverseOrder
+					? importCsvLentOn(today(), "I3L-k2", "I3L-k1")
+					: importCsvLentOn(today(), "I3L-k1", "I3L-k2"));
+			gate.awaitReached();
+
+			Future<Result> returning = executor.submit(() -> returnLoan(loanId));
+			doneWithin(returning, 3);
+			gate.open();
+
+			Result imported = importing.get(20, TimeUnit.SECONDS);
+			Result returned = returning.get(20, TimeUnit.SECONDS);
+			assertThat(imported.getStatus()).as(imported.getBody()).isEqualTo(201);
+			assertThat(returned.getStatus()).as(returned.getBody()).isEqualTo(200);
+		} finally {
+			gate.open();
+			snapshot.close();
+			stop(executor, gate);
+		}
+		assertThat(List.of(activeLoans(first), activeLoans(last), activeLoans(other))).containsExactly(1, 1, 0);
+	}
+
 	// ---------------------------------------------------------------- 道具
 
 	@Getter
