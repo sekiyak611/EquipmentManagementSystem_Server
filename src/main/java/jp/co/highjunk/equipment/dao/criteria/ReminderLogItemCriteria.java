@@ -1,8 +1,12 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
+import java.util.Collection;
+import java.util.List;
+
 import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.dao.entity.ReminderLogItem;
+import jp.co.highjunk.equipment.dao.entity.ReminderLogItemExample;
 import jp.co.highjunk.equipment.dao.mapper.ReminderLogItemMapper;
 import lombok.RequiredArgsConstructor;
 
@@ -19,5 +23,15 @@ public class ReminderLogItemCriteria {
 	/** 1件足す。 */
 	public int insert(ReminderLogItem row) {
 		return reminderLogItemMapper.insert(row);
+	}
+
+	/** 複数の記録の備品をまとめて読む（E-04）。logIds が空なら、SQL を出さず空を返す。 */
+	public List<ReminderLogItem> listByLogIds(Collection<Long> logIds) {
+		if (logIds.isEmpty()) {
+			return List.of();
+		}
+		ReminderLogItemExample example = new ReminderLogItemExample();
+		example.createCriteria().andLogIdIn(List.copyOf(logIds));
+		return reminderLogItemMapper.selectByExample(example);
 	}
 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- reminder_logs の、手で書く SQL（CLAUDE.md 4.1・5章）。JOIN とサブクエリは使わない。値は #{} で渡す。 -->
+<mapper namespace="jp.co.highjunk.equipment.dao.mapper.custom.ReminderLogCustomMapper">
+
+	<!-- E-04：件数と一覧で同じ条件を使う -->
+	<sql id="searchWhere">
+		<where>
+			<if test="userIds != null">
+			  AND user_id IN
+			  <foreach collection="userIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+			</if>
+			<if test="sentFrom != null">
+			  AND sent_at &gt;= #{sentFrom}
+			</if>
+			<if test="sentTo != null">
+			  AND sent_at &lt;= #{sentTo}
+			</if>
+			<if test="result != null">
+			  AND result = #{result}
+			</if>
+		</where>
+	</sql>
+
+	<select id="countBySearch" resultType="long">
+		SELECT COUNT(*)
+		FROM reminder_logs
+		<include refid="searchWhere" />
+	</select>
+
+	<!-- E-04：送った日時の新しい順。同じ日時は記録のIDの大きい順 -->
+	<select id="selectBySearch" resultType="jp.co.highjunk.equipment.dao.entity.ReminderLog">
+		SELECT id, user_id, sent_at, result, failure_reason
+		FROM reminder_logs
+		<include refid="searchWhere" />
+		ORDER BY sent_at DESC, id DESC
+		LIMIT #{limit} OFFSET #{offset}
+	</select>
+
+</mapper>
