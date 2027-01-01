@@ -83,6 +83,18 @@ public class CategoryCriteria {
 	}
 
 	/**
+	 * 削除されていない種別の全部を、ID の順で読む。
+	 * 同じまとまりの中で {@link #listAllOrdered()} のあとに読み直すときに使う（I-02）。
+	 * SQL が同じだと、MyBatis が前に読んだ結果を返すため、並びを変えて別の読みにしている。
+	 */
+	public List<Category> listAllOrderedById() {
+		CategoryExample example = new CategoryExample();
+		example.createCriteria().andDeletedAtIsNull();
+		example.setOrderByClause("id");
+		return categoryMapper.selectByExample(example);
+	}
+
+	/**
 	 * ID で、種別をまとめて読む。<strong>削除済みも読む</strong>（備品が指していれば、消した種別の名前も出すため）。
 	 * ids が空なら、SQL を出さず空を返す。
 	 */
