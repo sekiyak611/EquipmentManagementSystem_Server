@@ -1,7 +1,6 @@
 package jp.co.highjunk.equipment.api.equipment.management.importer.confirmation.service;
 
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -9,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -21,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jp.co.highjunk.equipment.api.equipment.management.importer.confirmation.model.EquipmentManagementImporterConfirmationRestOutDto;
 import jp.co.highjunk.equipment.api.equipment.management.importer.confirmation.validator.EquipmentManagementImporterConfirmationValidator;
 import jp.co.highjunk.equipment.api.equipment.management.importer.confirmation.validator.EquipmentManagementImporterConfirmationValidatorDto;
+import jp.co.highjunk.equipment.common.csv.CsvDates;
 import jp.co.highjunk.equipment.common.csv.CsvFormatException;
 import jp.co.highjunk.equipment.common.csv.CsvReader;
 import jp.co.highjunk.equipment.common.error.FieldErrorException;
@@ -50,9 +49,6 @@ public class EquipmentManagementImporterConfirmationServiceImpl implements Equip
 	/** CSV を作るときに、数式の無害化で先頭に ' を足した形（E-01 の3章）。 */
 	private static final Pattern NEUTRALIZED = Pattern.compile("^'+[=+\\-@]");
 
-	/** 日付として受け付ける形。年は4桁、月と日は1〜2桁、区切りは2つとも同じ。\\d は半角の数字だけ。 */
-	private static final Pattern DATE = Pattern.compile("^(\\d{4})([/-])(\\d{1,2})\\2(\\d{1,2})$");
-
 	private final EquipmentCriteria equipmentCriteria;
 
 	private final EquipmentManagementImporterConfirmationValidator validator;
@@ -80,7 +76,7 @@ public class EquipmentManagementImporterConfirmationServiceImpl implements Equip
 			}
 			// 行番号は、見出しを1行目として数える
 			rows.add(new EquipmentManagementImporterConfirmationValidatorDto.Row(i + 1,
-					toManagementNo(column(values, MANAGEMENT_NO_COLUMN)), toDate(confirmedOn)));
+					toManagementNo(column(values, MANAGEMENT_NO_COLUMN)), CsvDates.parse(confirmedOn)));
 		}
 
 		Map<String, Equipment> equipments = lockEquipments(rows);
@@ -148,20 +144,6 @@ public class EquipmentManagementImporterConfirmationServiceImpl implements Equip
 	private static String toManagementNo(String value) {
 		String stripped = TextInputs.strip(value);
 		return NEUTRALIZED.matcher(stripped).find() ? stripped.substring(1) : stripped;
-	}
-
-	/** 日付の形でない・暦にない日なら null（Validator が E00052 にする）。 */
-	private static LocalDate toDate(String text) {
-		Matcher matcher = DATE.matcher(text);
-		if (!matcher.matches()) {
-			return null;
-		}
-		try {
-			return LocalDate.of(Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(3)),
-					Integer.parseInt(matcher.group(4)));
-		} catch (DateTimeException e) {
-			return null;
-		}
 	}
 
 	/**
