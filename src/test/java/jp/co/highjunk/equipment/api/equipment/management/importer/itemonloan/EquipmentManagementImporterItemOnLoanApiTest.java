@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.calls;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -224,6 +226,24 @@ class EquipmentManagementImporterItemOnLoanApiTest extends RoleApiTestBase {
 
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loans WHERE equipment_id = ? AND returned_on IS NULL "
 				+ "AND deleted_at IS NULL", Integer.class, equipmentId)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("前回の返却日は、貸出履歴が読める順にかかわらず、いちばん新しい返却日")
+	void previousReturnedOnIsNewestInAnyOrder() throws Exception {
+		borrower();
+		long equipmentId = equipment("I03-1");
+		returnedLoan(equipmentId, "2030-06-01", "2030-06-30", null);
+		returnedLoan(equipmentId, "2030-07-01", "2030-07-31", null);
+		// 読める順を逆にする（新しい返却日が先）
+		doAnswer(invocation -> {
+			List<?> loans = new ArrayList<>((List<?>) invocation.callRealMethod());
+			Collections.reverse(loans);
+			return loans;
+		}).when(loanCriteria).listByEquipmentIds(anyCollection());
+
+		expectRowErrors(upload(csv("I03-1," + BORROWER + ",2030/07/30,")),
+				List.of(error(2, "I03-1", "貸出日は、前回の返却日（2030/07/31）以降にしてください")));
 	}
 
 	@Test
