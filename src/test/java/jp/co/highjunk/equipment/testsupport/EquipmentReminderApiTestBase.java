@@ -66,4 +66,35 @@ public abstract class EquipmentReminderApiTestBase {
 				+ " VALUES (?, ?, ?, ?, ?)", targetMonth, startedAt, finishedAt, success, failure);
 		return jdbc.queryForObject("SELECT id FROM reminder_runs WHERE target_month = ?", Long.class, targetMonth);
 	}
+
+	/** 一般社員の権限のユーザを1人入れて、ID を返す。deleted が true なら削除済みにする。 */
+	protected long insertUser(String name, String email, boolean deleted) {
+		jdbc.update("INSERT INTO users (user_code, name, email, role_id, created_at, updated_at, deleted_at)"
+				+ " VALUES (?, ?, ?, ?, NOW(), NOW(), IF(?, NOW(), NULL))",
+				"R" + Integer.toHexString(email.hashCode()), name, email, roleId(IPPAN), deleted);
+		return lastInsertId();
+	}
+
+	/** 備品を1件入れて、ID を返す。deleted が true なら削除済みにする。 */
+	protected long insertEquipment(String managementNo, boolean deleted) {
+		jdbc.update("INSERT INTO equipment (management_no, category_id, status, created_at, updated_at, deleted_at)"
+				+ " VALUES (?, 1, 'MANAGED', NOW(), NOW(), IF(?, NOW(), NULL))", managementNo, deleted);
+		return lastInsertId();
+	}
+
+	/** 催促の宛先の記録を1件入れて、ID を返す。成功なら failureReason は null。 */
+	protected long insertLog(long runId, long userId, String sentAt, String result, String failureReason) {
+		jdbc.update("INSERT INTO reminder_logs (run_id, user_id, sent_at, result, failure_reason)"
+				+ " VALUES (?, ?, ?, ?, ?)", runId, userId, sentAt, result, failureReason);
+		return lastInsertId();
+	}
+
+	/** 宛先の記録に、対象の備品を足す。 */
+	protected void insertLogItem(long logId, long equipmentId) {
+		jdbc.update("INSERT INTO reminder_log_items (log_id, equipment_id) VALUES (?, ?)", logId, equipmentId);
+	}
+
+	private long lastInsertId() {
+		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+	}
 }
