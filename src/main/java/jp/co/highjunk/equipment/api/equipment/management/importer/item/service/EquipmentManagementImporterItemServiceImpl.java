@@ -112,16 +112,30 @@ public class EquipmentManagementImporterItemServiceImpl implements EquipmentMana
 	/**
 	 * 削除されていない種別の行を、ID の小さい順に FOR UPDATE で押さえ、頭文字から ID を引けるようにする
 	 * （8章。common.md 3.23）。押さえるまでに削除された種別は、使わない。
+	 * 順番の行を先に押さえてから一覧を読み直すので、待っている間に K-02 が足した種別も入る。
 	 */
 	private Map<String, Long> lockCategories() {
+		lockOrderRow();
 		Map<String, Long> categoryIds = new HashMap<>();
-		for (long id : categoryCriteria.listAllOrdered().stream().mapToLong(Category::getId).sorted().toArray()) {
-			Category category = categoryCriteria.findByIdForUpdate(id);
+		for (Category listed : categoryCriteria.listAllOrderedById()) {
+			Category category = categoryCriteria.findByIdForUpdate(listed.getId());
 			if (category != null && category.getInitial() != null) {
 				categoryIds.put(category.getInitial(), category.getId());
 			}
 		}
 		return categoryIds;
+	}
+
+	/**
+	 * 順番の行（削除されていない種別のうち、ID がいちばん小さい行）を押さえる。K-02 は、この行を持っている間だけ足せる。
+	 * ここの読みを listAllOrderedById に変えない。あとの読み直しが、MyBatis の覚えた結果になってしまう。
+	 */
+	private void lockOrderRow() {
+		for (long id : categoryCriteria.listAllOrdered().stream().mapToLong(Category::getId).sorted().toArray()) {
+			if (categoryCriteria.findByIdForUpdate(id) != null) {
+				return;
+			}
+		}
 	}
 
 	/** ファイルを行と値に分け、「＃」の列を除いて、1行目を確かめる。読めない・1行目が違うときは、file の欄の誤り（E00106）。 */
