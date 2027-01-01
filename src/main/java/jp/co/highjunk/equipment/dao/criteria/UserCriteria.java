@@ -96,6 +96,15 @@ public class UserCriteria {
 		return userMapper.selectByExample(example);
 	}
 
+	/**
+	 * 削除されていないユーザを、すべて読む（I-03。氏名を、空白を除いて照らし合わせるため）。行は押さえない。
+	 */
+	public List<User> listAll() {
+		UserExample example = new UserExample();
+		example.createCriteria().andDeletedAtIsNull();
+		return userMapper.selectByExample(example);
+	}
+
 	/** 削除されていないユーザを1件読む。ない・削除済みなら null。 */
 	public User findById(long id) {
 		UserExample example = new UserExample();
