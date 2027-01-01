@@ -572,6 +572,39 @@ class EquipmentManagementImporterItemOnLoanLockTest {
 		assertThat(List.of(activeLoans(first), activeLoans(last), activeLoans(other))).containsExactly(1, 1, 0);
 	}
 
+	@Test
+	@DisplayName("⑥ 行の順が ID の大きい順で、返却した直後の備品があるときの、別の備品の B-02：503 にならず、どちらも 201")
+	void borrowDuringImportInReverseOrder() throws Exception {
+		long first = equipment("I3L-j1");
+		long target = equipment("I3L-j2");
+		long last = equipment("I3L-j3");
+		Snapshot snapshot = new Snapshot();
+		Gate gate = new Gate();
+		ExecutorService executor = Executors.newFixedThreadPool(3);
+		try {
+			snapshot.open(executor);
+			returnedToday(target);
+			returnedToday(last);
+			stopBeforeInsert(gate, 2);
+			Future<Result> importing = executor.submit(() -> importCsvLentOn(today(), "I3L-j3", "I3L-j1"));
+			gate.awaitReached();
+
+			Future<Result> borrowing = executor.submit(() -> borrow(target));
+			doneWithin(borrowing, 3);
+			gate.open();
+
+			Result imported = importing.get(20, TimeUnit.SECONDS);
+			Result borrowed = borrowing.get(20, TimeUnit.SECONDS);
+			assertThat(imported.getStatus()).as(imported.getBody()).isEqualTo(201);
+			assertThat(borrowed.getStatus()).as(borrowed.getBody()).isEqualTo(201);
+		} finally {
+			gate.open();
+			snapshot.close();
+			stop(executor, gate);
+		}
+		assertThat(List.of(activeLoans(first), activeLoans(target), activeLoans(last))).containsExactly(1, 1, 1);
+	}
+
 	// ---------------------------------------------------------------- 道具
 
 	@Getter
