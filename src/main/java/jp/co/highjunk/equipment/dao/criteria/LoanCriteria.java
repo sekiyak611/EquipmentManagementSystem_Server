@@ -32,7 +32,7 @@ public class LoanCriteria {
 
 	/**
 	 * 1つの備品の、貸出中（返却日が空で、取り消されていない）の貸出履歴の数。
-	 * ロックはかけない普通の読み方。貸出を足す側（B-02・C-07）が先に備品の行を FOR UPDATE で押さえるので、
+	 * ロックはかけない普通の読み方。貸出を足す側（B-02・C-07・I-03）が先に備品の行を FOR UPDATE で押さえるので、
 	 * 呼ぶ側が備品の行を押さえたあとなら、数えてから書き換えるまでの間に貸出を足されない（C-05 の8章）。
 	 */
 	public long countLentByEquipmentId(long equipmentId) {
@@ -85,6 +85,19 @@ public class LoanCriteria {
 		}
 		LoanExample example = new LoanExample();
 		example.createCriteria().andEquipmentIdIn(List.copyOf(equipmentIds)).andReturnedOnIsNull().andDeletedAtIsNull();
+		return loanMapper.selectByExample(example);
+	}
+
+	/**
+	 * 備品の ID のまとまりの、取り消されていない貸出履歴のすべて（返却したものも）。ロックはかけない普通の読み方（I-03 の8章：備品を押さえたあとに読む）。
+	 * equipmentIds が空なら、SQL を出さず空を返す。
+	 */
+	public List<Loan> listByEquipmentIds(Collection<Long> equipmentIds) {
+		if (equipmentIds.isEmpty()) {
+			return List.of();
+		}
+		LoanExample example = new LoanExample();
+		example.createCriteria().andEquipmentIdIn(List.copyOf(equipmentIds)).andDeletedAtIsNull();
 		return loanMapper.selectByExample(example);
 	}
 
