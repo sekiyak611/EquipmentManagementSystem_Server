@@ -29,6 +29,14 @@ public class ReminderRunCriteria {
 		return rows.isEmpty() ? null : rows.get(0);
 	}
 
+	/** 対象の月がいちばん新しい実行。なければ null。（行は1か月に多くて1つなので、全部読んで先頭を使う） */
+	public ReminderRun findLatest() {
+		ReminderRunExample example = new ReminderRunExample();
+		example.setOrderByClause("target_month DESC");
+		List<ReminderRun> rows = reminderRunMapper.selectByExample(example);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
 	/** 主キーで1件読む。なければ null。 */
 	public ReminderRun findById(long id) {
 		return reminderRunMapper.selectByPrimaryKey(id);
