@@ -60,7 +60,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * I-03 今貸出中の情報のCSVを取り込むの同時操作（詳細設計 equipment/management/I-03_貸出中のCSV取り込み.md の8章の①〜⑥。
+ * I-03 今貸出中の情報のCSVを取り込むの同時操作（詳細設計 equipment/management/I-03_貸出中のCSV取り込み.md の8章の①〜⑦。
  * common.md 3.23）。別々のまとまりで動かすため、このテストには @Transactional を付けない。
  * 足した備品（管理番号は「I3L」で始める）と、その貸出は、テストのあとで消す。借用者は、最初からいる「開発 一般」。
  */

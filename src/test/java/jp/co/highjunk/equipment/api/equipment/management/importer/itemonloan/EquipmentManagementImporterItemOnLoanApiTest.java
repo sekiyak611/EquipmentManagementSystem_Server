@@ -269,13 +269,12 @@ class EquipmentManagementImporterItemOnLoanApiTest extends RoleApiTestBase {
 	}
 
 	@Test
-	@DisplayName("ユーザの氏名の側の空白も除く：空白なしで登録されたユーザに、空白ありで書いても当てはまる")
+	@DisplayName("ユーザの氏名の側の空白も除く：全角の空白ありで登録されたユーザに、空白なしで書いても当てはまる")
 	void userNameSpacesAreIgnored() throws Exception {
 		long userId = user("I03-u1", "空白　なし", "u1@i03.example.com", null);
-		jdbc.update("UPDATE users SET name = '空白なし' WHERE id = ?", userId);
 		long equipmentId = equipment("I03-1");
 
-		upload(csv("I03-1,空白 なし,2030/12/01,")).andExpect(status().isCreated());
+		upload(csv("I03-1,空白なし,2030/12/01,")).andExpect(status().isCreated());
 
 		assertThat(loan(equipmentId)).containsEntry("user_id", userId);
 	}
