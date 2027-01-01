@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +42,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * I-03 の業務の処理の中身（詳細設計 equipment/management/I-03_貸出中のCSV取り込み.md の2.4・4・5・7・8章）。
  * CSV を行に分けて直し、取り込む備品の行を押さえてから、貸出履歴とユーザを読み、
- * Validator で確かめてから、行の順に loans に足す。備品の行は書き換えない。
+ * Validator で確かめてから、備品の ID の小さい順に loans に足す。備品の行は書き換えない。
  */
 @Service
 @RequiredArgsConstructor
@@ -82,7 +83,7 @@ public class EquipmentManagementImporterItemOnLoanServiceImpl implements Equipme
 		return new EquipmentManagementImporterItemOnLoanRestOutDto(rows.size());
 	}
 
-	/** 備品の行を押さえ、全部の行を確かめてから、行の順に足す。 */
+	/** 備品の行を押さえ、全部の行を確かめてから、備品の ID の小さい順に足す。 */
 	private void insertAll(List<EquipmentManagementImporterItemOnLoanValidatorDto.Row> rows, Long loginUserId) {
 		Map<String, Equipment> equipments = lockEquipments(rows);
 		List<Loan> loans = loanCriteria.listByEquipmentIds(equipments.values().stream().map(Equipment::getId).toList());
@@ -102,7 +103,11 @@ public class EquipmentManagementImporterItemOnLoanServiceImpl implements Equipme
 		validator.validateError(new EquipmentManagementImporterItemOnLoanValidatorDto(rows, equipments, lentEquipmentIds,
 				previousReturnedOns, userIdsByName, now.toLocalDate()));
 
-		for (EquipmentManagementImporterItemOnLoanValidatorDto.Row row : rows) {
+		// CSV の行の順ではなく、備品の ID の小さい順に足す（4章の11、8章の「足す順」）。
+		// 行の順だと、取り込み中の別の備品の貸出が、デッドロックになることがある（ZPOP-493）
+		List<EquipmentManagementImporterItemOnLoanValidatorDto.Row> rowsByEquipmentId = rows.stream()
+				.sorted(Comparator.comparing(row -> equipments.get(row.getManagementNo()).getId())).toList();
+		for (EquipmentManagementImporterItemOnLoanValidatorDto.Row row : rowsByEquipmentId) {
 			insert(row, equipments.get(row.getManagementNo()).getId(),
 					userIdsByName.get(row.getBorrowerKey()).get(0), now, loginUserId);
 		}
