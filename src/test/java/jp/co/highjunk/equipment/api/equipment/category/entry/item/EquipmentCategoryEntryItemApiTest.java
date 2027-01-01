@@ -175,6 +175,15 @@ class EquipmentCategoryEntryItemApiTest extends EquipmentCategoryApiTestBase {
 	}
 
 	@Test
+	@DisplayName("削除されていない種別が1件もなくても（押さえる順番の行がない）、足せる：201")
+	void createWhenNoCategory() throws Exception {
+		jdbc.update("UPDATE categories SET deleted_at = NOW()");
+		create(SOUMU, "{\"name\":\"ケーブル\",\"initial\":\"G\"}")
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.data.name").value("ケーブル"));
+	}
+
+	@Test
 	@DisplayName("一般社員（CATEGORY_MANAGE がない）：403「この操作を行う権限がありません。」。足さない")
 	void forbidden() throws Exception {
 		create(IPPAN, "{\"name\":\"ケーブル\",\"initial\":\"G\"}")
