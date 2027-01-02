@@ -52,11 +52,12 @@ class EquipmentManagementUpdateHistoryValidatorTest {
 	}
 
 	@Test
-	@DisplayName("借用者：変えるときだけ、見つからなければ userId の「借用者を選んでください」。変えないときは、見つからなくても通る（削除済みのユーザのまま）")
+	@DisplayName("借用者：変えるときだけ、見つからなければ userId の「借用者を選んでください」。変えないときは、返却日があれば、見つからなくても通る。返却日を空にするなら E00123（削除済みのユーザを貸出中にしない）")
 	void borrower() {
 		LocalDate day = TODAY.minusDays(3);
 		assertThat(errorsOf(dto(day, null, null, true, false, false))).containsExactly(ErrorItem.ofField("userId", "借用者を選んでください"));
-		assertThatCode(() -> validator.validateError(dto(day, null, null, false, false, false))).doesNotThrowAnyException();
+		assertThatCode(() -> validator.validateError(dto(day, null, day, false, false, false))).doesNotThrowAnyException();
+		assertThat(errorsOf(dto(day, null, null, false, false, false))).containsExactly(ErrorItem.ofField("returnedOn", "E00123"));
 		assertThatCode(() -> validator.validateError(dto(day, null, null, true, true, false))).doesNotThrowAnyException();
 	}
 

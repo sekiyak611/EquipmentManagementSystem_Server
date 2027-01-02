@@ -76,9 +76,11 @@ public class EquipmentManagementUpdateHistoryServiceImpl implements EquipmentMan
 		// ここから、普通の SELECT（貸出履歴と備品を押さえたあとなので、確定している最新の値が見える）
 		List<Loan> otherLoans = loanCriteria.listByEquipmentId(equipmentId).stream()
 				.filter(other -> !other.getId().equals(loanId)).toList();
-		// 借用者を変えるときだけ読む（変えないときは、削除済みのユーザの履歴でも、ほかの項目を直せる。5章の No.2）
+		// 借用者を変えるときと、返却日を空にする（貸出中にする）ときだけ読む。
+		// どちらでもないときは読まない（削除済みのユーザの履歴でも、ほかの項目を直せる。5章の No.2・13）
 		boolean userChanged = !serviceInDto.getUserId().equals(loan.getUserId());
-		boolean userFound = userChanged && userCriteria.findById(serviceInDto.getUserId()) != null;
+		boolean userFound = (userChanged || serviceInDto.getReturnedOn() == null)
+				&& lockBorrower(serviceInDto.getUserId());
 
 		LocalDateTime now = LocalDateTime.now(clock);
 		LocalDate today = now.toLocalDate();
@@ -118,5 +120,13 @@ public class EquipmentManagementUpdateHistoryServiceImpl implements EquipmentMan
 		return new EquipmentManagementUpdateHistoryRestOutDto(loanId, equipmentId, managementNo,
 				serviceInDto.getUserId(), borrowerName, serviceInDto.getLentOn(), serviceInDto.getDueOn(),
 				serviceInDto.getReturnedOn(), serviceInDto.getMemo());
+	}
+
+	/**
+	 * 借用者の行を共有ロックで押さえる。削除されていないユーザがいれば true（4章の8-2。障害 ZPOP-497）。
+	 * 見つからないときは読み直さない（ない ID を範囲でロックしないため。common.md 3.23 の12）。
+	 */
+	private boolean lockBorrower(long userId) {
+		return userCriteria.findById(userId) != null && !userCriteria.listIdsByIdsForShare(List.of(userId)).isEmpty();
 	}
 }

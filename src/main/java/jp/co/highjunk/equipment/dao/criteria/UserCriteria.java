@@ -135,6 +135,18 @@ public class UserCriteria {
 	}
 
 	/**
+	 * 削除されていないユーザの行を、ID の小さい順に共有ロックで読む（FOR SHARE。B-02・C-07・I-03・D-02）。
+	 * 返らない ID は、削除されている（直前に削除された場合も）。ロックは、呼んだ側のトランザクションが終わるまで続く。
+	 * ids が空なら、SQL を出さず空を返す。
+	 */
+	public List<Long> listIdsByIdsForShare(Collection<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		return userCustomMapper.selectIdsByIdsForShare(ids);
+	}
+
+	/**
 	 * パスワードの間違いを1回数える（failed_login_count を 1 増やし、updated_at を now にする）。
 	 * ロックされていない・削除されていない行だけが対象。
 	 *

@@ -49,6 +49,9 @@ public class EquipmentManagementUpdateHistoryValidator {
 	/** 備品が削除済みの履歴で、返却日を空にしたいときの文（E00098。D-02 の12章の No.19） */
 	public static final String EQUIPMENT_DELETED_RETURNED_ON_EMPTY = "削除された備品の履歴は、返却日を空にできません";
 
+	/** 削除されたユーザの履歴で、借用者を変えないまま返却日を空にしたいときの文のコード（E00123。D-02 の12章の No.20） */
+	public static final String BORROWER_DELETED_RETURNED_ON_EMPTY = "E00123";
+
 	private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd");
 
 	/** 貸出日の古い順、同じ日は ID の小さい順（履歴の新しさの並び。5章の No.6・7） */
@@ -90,6 +93,9 @@ public class EquipmentManagementUpdateHistoryValidator {
 		} else if (validatorDto.isEquipmentDeleted()) {
 			// 返却日を空にする直し：備品が削除済みなら断る（新しい履歴の確かめより先。1つの欄に1つの文。D-02 の12章の No.19）
 			errors.add(ErrorItem.ofField("returnedOn", EQUIPMENT_DELETED_RETURNED_ON_EMPTY));
+		} else if (!validatorDto.isUserChanged() && !validatorDto.isUserFound()) {
+			// 削除されたユーザを、貸出中にしない（借用者を変えるときは、上の userId の誤り。D-02 の12章の No.20・21）
+			errors.add(ErrorItem.ofField("returnedOn", BORROWER_DELETED_RETURNED_ON_EMPTY));
 		} else if (existsNewerLoan(validatorDto)) {
 			errors.add(ErrorItem.ofField("returnedOn", NEWER_LOAN_EXISTS));
 		}

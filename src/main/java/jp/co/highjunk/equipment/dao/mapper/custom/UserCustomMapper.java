@@ -1,6 +1,7 @@
 package jp.co.highjunk.equipment.dao.mapper.custom;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -44,6 +45,16 @@ public interface UserCustomMapper {
 	 * @return ユーザのID（いなければ null）
 	 */
 	Long selectIdForUpdate(@Param("id") long id);
+
+	/**
+	 * 削除されていないユーザの行を、ID の小さい順に共有ロックで読む（FOR SHARE。B-02・C-07・I-03・D-02。障害 ZPOP-497）。
+	 * 貸出を書き終わるまで、そのユーザが削除されないようにする。ロックは、呼んだ側の {@code @Transactional} が終わるまで続く。
+	 * Example では FOR SHARE を書けないので、手で書く。
+	 *
+	 * @param ids ユーザのID（1つ以上）
+	 * @return 削除されていないユーザのID（削除済み・いないものは入らない）
+	 */
+	List<Long> selectIdsByIdsForShare(@Param("ids") Collection<Long> ids);
 
 	/**
 	 * パスワードを新しいものにし、ロックを解き、失敗の回数を0に戻し、すべての端末のログインを切る（A-06）。
