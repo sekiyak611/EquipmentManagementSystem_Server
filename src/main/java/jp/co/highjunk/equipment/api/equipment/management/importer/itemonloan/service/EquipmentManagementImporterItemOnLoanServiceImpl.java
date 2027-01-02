@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,7 +97,9 @@ public class EquipmentManagementImporterItemOnLoanServiceImpl implements Equipme
 		// 同じ氏名の人が複数いることがあるので、氏名ごとに ID をまとめる
 		Map<String, List<Long>> userIdsByName = userCriteria.listAll().stream()
 				.collect(Collectors.groupingBy(user -> toNameKey(user.getName()), HashMap::new,
-						Collectors.mapping(User::getId, Collectors.toList())));
+						Collectors.mapping(User::getId, Collectors.toCollection(ArrayList::new))));
+		// loans に足し始める前に、借用者の行を全部押さえる（8章）
+		lockBorrowers(rows, userIdsByName);
 
 		LocalDateTime now = LocalDateTime.now(clock);
 		// 守れなければ、ここで例外になり、何も登録しない
@@ -111,6 +114,23 @@ public class EquipmentManagementImporterItemOnLoanServiceImpl implements Equipme
 			insert(row, equipments.get(row.getManagementNo()).getId(),
 					userIdsByName.get(row.getBorrowerKey()).get(0), now, loginUserId);
 		}
+	}
+
+	/**
+	 * ファイルの借用者に氏名が当てはまったユーザの行を、ID の小さい順に共有ロックで押さえる。
+	 * 読んだあとに削除された人は、氏名ごとのまとまりから除く（4章の9。障害 ZPOP-497）。当てはまる人がいなければ、何も読まない。
+	 */
+	private void lockBorrowers(List<EquipmentManagementImporterItemOnLoanValidatorDto.Row> rows,
+			Map<String, List<Long>> userIdsByName) {
+		List<Long> matchedIds = rows.stream().map(EquipmentManagementImporterItemOnLoanValidatorDto.Row::getBorrowerKey)
+				.distinct().flatMap(key -> userIdsByName.getOrDefault(key, List.of()).stream()).sorted().toList();
+		if (matchedIds.isEmpty()) {
+			return;
+		}
+		Set<Long> deletedIds = new HashSet<>(matchedIds);
+		deletedIds.removeAll(userCriteria.listIdsByIdsForShare(matchedIds));
+		userIdsByName.values().forEach(ids -> ids.removeAll(deletedIds));
+		userIdsByName.values().removeIf(List::isEmpty);
 	}
 
 	/**

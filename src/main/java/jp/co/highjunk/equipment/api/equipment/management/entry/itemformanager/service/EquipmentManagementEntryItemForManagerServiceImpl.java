@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * C-07 総務が、ほかの人の貸出を登録するの業務の処理の中身（詳細設計 equipment/management/C-07_総務の貸出登録.md の4・5・7・8章）。
- * 行を押さえる順は、備品（FOR UPDATE。ServiceInDtoChecker が押さえる。このまとまりの最初の読み）→ 貸出履歴・ユーザ（押さえずに普通の SELECT）（8章）。
+ * 行を押さえる順は、備品（FOR UPDATE。ServiceInDtoChecker が押さえる。このまとまりの最初の読み）→ 借用者（FOR SHARE）。貸出履歴は押さえず、普通の SELECT（8章）。
  * 管理中か・貸出中でないかは、備品を押さえたあとでないと確かめられないので、ServiceInDto のチェックにせず Validator で確かめる（12章の No.13）。
  */
 @Service
@@ -63,12 +63,17 @@ public class EquipmentManagementEntryItemForManagerServiceImpl implements Equipm
 		LocalDateTime now = LocalDateTime.now(clock);
 		LocalDate today = now.toLocalDate();
 
-		// 押さえたあとの、普通の SELECT（貸出履歴・ユーザは押さえない）
+		// 押さえたあとの、普通の SELECT（貸出履歴は押さえない）
 		Equipment equipment = equipmentCriteria.findById(equipmentId);
 		boolean lent = !loanCriteria.listLentByEquipmentId(equipmentId).isEmpty();
 		List<Loan> latest = loanCriteria.listLatestByEquipmentId(equipmentId, 1);
 		LocalDate previousReturnedOn = latest.isEmpty() ? null : latest.get(0).getReturnedOn();
 		User borrower = userCriteria.findById(userId);
+		// 借用者の行を共有ロックで読み直し、読んだあとに削除されていたら、いないものとする（4章の6の4。障害 ZPOP-497）。
+		// 見つからないときは読み直さない（ない ID を範囲でロックしないため。common.md 3.23 の12）
+		if (borrower != null && userCriteria.listIdsByIdsForShare(List.of(userId)).isEmpty()) {
+			borrower = null;
+		}
 		validator.validateError(new EquipmentManagementEntryItemForManagerValidatorDto(equipment, lent,
 				previousReturnedOn, borrower != null, serviceInDto.getLentOn(), serviceInDto.getDueOn(), today));
 

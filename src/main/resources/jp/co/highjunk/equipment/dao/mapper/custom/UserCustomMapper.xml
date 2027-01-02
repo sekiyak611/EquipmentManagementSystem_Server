@@ -28,6 +28,19 @@
 		FOR UPDATE
 	</select>
 
+	<!-- 削除されていないユーザの行を、共有ロックで読む（B-02・C-07・I-03・D-02。貸出を書き終わるまで削除させない）。押さえる順をそろえるため ID の順に読む -->
+	<select id="selectIdsByIdsForShare" resultType="long">
+		SELECT id
+		FROM users
+		WHERE id IN
+		<foreach collection="ids" item="id" open="(" separator="," close=")">
+			#{id}
+		</foreach>
+		  AND deleted_at IS NULL
+		ORDER BY id
+		FOR SHARE
+	</select>
+
 	<!-- パスワードを決める（A-06）。locked_at を NULL に戻す。version は増やさない。updated_by は本人 -->
 	<update id="updatePassword">
 		UPDATE users

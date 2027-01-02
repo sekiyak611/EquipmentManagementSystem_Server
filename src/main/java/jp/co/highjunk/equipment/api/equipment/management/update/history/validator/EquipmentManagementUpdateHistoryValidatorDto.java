@@ -32,7 +32,7 @@ public class EquipmentManagementUpdateHistoryValidatorDto {
 	/** 借用者を変えるか（送られた userId が、いまの借用者と違うか） */
 	private final boolean userChanged;
 
-	/** 借用者を変えるときだけ意味を持つ：削除されていないユーザが見つかったか */
+	/** 借用者を変えるときと、返却日が空のときだけ意味を持つ：送られた userId の、削除されていないユーザが見つかったか */
 	private final boolean userFound;
 
 	/** 備品が削除済みか（備品の行が見つからなかったか） */
