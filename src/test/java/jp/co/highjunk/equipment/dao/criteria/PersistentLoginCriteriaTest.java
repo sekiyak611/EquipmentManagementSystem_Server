@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,35 @@ class PersistentLoginCriteriaTest extends CriteriaTestBase {
 		assertThat(persistentLoginCriteria.deleteByUsername("a@example.com")).isEqualTo(1);
 		assertThat(persistentLoginCriteria.deleteByUsername("a@example.com")).isEqualTo(0);
 		assertThat(persistentLoginCriteria.findBySeries("series-3")).isNotNull();
+	}
+
+	@Test
+	@DisplayName("listByUsername：その人の行だけを読む。なければ空（G-05）")
+	void listByUsername() {
+		persistentLoginCriteria.insert(login("series-1", "a@example.com", "token-1"));
+		persistentLoginCriteria.insert(login("series-2", "a@example.com", "token-2"));
+		persistentLoginCriteria.insert(login("series-3", "b@example.com", "token-3"));
+
+		assertThat(persistentLoginCriteria.listByUsername("a@example.com"))
+				.extracting(PersistentLogin::getSeries)
+				.containsExactlyInAnyOrder("series-1", "series-2");
+		assertThat(persistentLoginCriteria.listByUsername("none@example.com")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("deleteBySeriesIn：渡した series の行だけを消して、件数を返す。空なら 0 で、何も消さない（G-05）")
+	void deleteBySeriesIn() {
+		persistentLoginCriteria.insert(login("series-1", "a@example.com", "token-1"));
+		persistentLoginCriteria.insert(login("series-2", "a@example.com", "token-2"));
+		persistentLoginCriteria.insert(login("series-3", "a@example.com", "token-3"));
+
+		assertThat(persistentLoginCriteria.deleteBySeriesIn(List.of())).isEqualTo(0);
+		assertThat(persistentLoginCriteria.listByUsername("a@example.com")).hasSize(3);
+
+		assertThat(persistentLoginCriteria.deleteBySeriesIn(List.of("series-1", "series-2", "none"))).isEqualTo(2);
+		assertThat(persistentLoginCriteria.listByUsername("a@example.com"))
+				.extracting(PersistentLogin::getSeries)
+				.containsExactly("series-3");
 	}
 
 	PersistentLogin login(String series, String username, String token) {
