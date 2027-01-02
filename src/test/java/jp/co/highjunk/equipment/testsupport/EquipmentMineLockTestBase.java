@@ -50,6 +50,32 @@ public abstract class EquipmentMineLockTestBase {
 		jdbc.update("DELETE FROM loans WHERE equipment_id IN (SELECT id FROM equipment WHERE management_no LIKE ?)",
 				prefix() + "%");
 		jdbc.update("DELETE FROM equipment WHERE management_no LIKE ?", prefix() + "%");
+		jdbc.update("DELETE FROM users WHERE email LIKE ?", borrowerEmail());
+	}
+
+	/** このテストだけの借用者（users の行）を1人入れ、ID を返す（削除する同時操作のテストで使う。テストが終わるたびに消す） */
+	protected long newBorrower() {
+		LocalDateTime now = LocalDateTime.now(clock);
+		jdbc.update("INSERT INTO users (user_code, name, email, role_id, created_at, updated_at) VALUES (?, ?, ?, 2, ?, ?)",
+				prefix() + "-B", "削除される人", borrowerEmail(), now, now);
+		return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, borrowerEmail());
+	}
+
+	/** ユーザを削除にする（G-05 の削除と同じく、deleted_at を入れる。確定させるかは、呼ぶ側のまとまりで決まる） */
+	protected void markDeleted(long userId) {
+		jdbc.update("UPDATE users SET deleted_at = ? WHERE id = ?", LocalDateTime.now(clock), userId);
+	}
+
+	/** 削除する側（G-05）と同じ順：ユーザを削除にしてから、その人の貸出中の件数を数える（まとまりの中で呼ぶ） */
+	protected long markDeletedAndCountLent(long userId) {
+		markDeleted(userId);
+		return jdbc.queryForObject(
+				"SELECT COUNT(*) FROM loans WHERE user_id = ? AND returned_on IS NULL AND deleted_at IS NULL",
+				Long.class, userId);
+	}
+
+	private String borrowerEmail() {
+		return prefix().toLowerCase() + "-borrower@example.com";
 	}
 
 	protected long ippanId() {

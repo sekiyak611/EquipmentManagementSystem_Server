@@ -294,6 +294,45 @@ class EquipmentManagementUpdateHistoryApiTest extends EquipmentMineApiTestBase {
 	}
 
 	@Test
+	@DisplayName("借用者が削除されたユーザの履歴は、借用者を変えないまま返却日を空にできない：400（returnedOn：削除されたユーザの履歴は、返却日を空にできません）。削除されていないユーザに変えれば、空にできる（5章の No.13・12章の No.20）")
+	void deletedBorrowerCannotBecomeLent() throws Exception {
+		long deletedUser = user("削除された人", "deleted-d02@example.com");
+		long equipmentId = equipment("D2040", "MANAGED", 1, null, null, today.minusDays(40));
+		long loanId = loan(equipmentId, deletedUser, today.minusDays(10), null, today.minusDays(4), null);
+		jdbc.update("UPDATE users SET deleted_at = NOW() WHERE id = ?", deletedUser);
+		Map<String, Object> before = loanRow(loanId);
+
+		update(SOUMU, loanId, body(deletedUser, today.minusDays(10), null, null, null, 0))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.message").value(VALIDATION_ERROR))
+				.andExpect(jsonPath("$.errors", hasSize(1)))
+				.andExpect(jsonPath("$.errors[0].field").value("returnedOn"))
+				.andExpect(jsonPath("$.errors[0].message").value("削除されたユーザの履歴は、返却日を空にできません"));
+		assertThat(loanRow(loanId)).isEqualTo(before);
+
+		update(SOUMU, loanId, body(ippanId, today.minusDays(10), null, null, null, 0)).andExpect(status().isOk());
+		assertThat(loanRow(loanId).get("returned_on")).isNull();
+		assertThat(((Number) loanRow(loanId).get("user_id")).longValue()).isEqualTo(ippanId);
+	}
+
+	@Test
+	@DisplayName("削除されたユーザに変えて、返却日を空にする：userId の「借用者を選んでください」だけ（returnedOn の誤りは出さない。5章の No.13）")
+	void changeToDeletedBorrowerAndReopen() throws Exception {
+		long deletedUser = user("削除された人", "deleted-d02@example.com");
+		jdbc.update("UPDATE users SET deleted_at = NOW() WHERE id = ?", deletedUser);
+		long loanId = returnedLoan("D2041");
+		Map<String, Object> before = loanRow(loanId);
+
+		update(SOUMU, loanId, body(deletedUser, today.minusDays(10), null, null, null, 0))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors", hasSize(1)))
+				.andExpect(jsonPath("$.errors[0].field").value("userId"))
+				.andExpect(jsonPath("$.errors[0].message").value(BORROWER_REQUIRED));
+		assertThat(loanRow(loanId)).isEqualTo(before);
+	}
+
+	@Test
 	@DisplayName("借用者に、いないユーザの ID を送ると 400（userId：借用者を選んでください）。貸出履歴は変わらない")
 	void unknownBorrower() throws Exception {
 		long loanId = returnedLoan("D2021");

@@ -62,6 +62,19 @@ class EquipmentManagementUpdateHistoryValidatorTest {
 	}
 
 	@Test
+	@DisplayName("返却日を空にできない理由が重なるとき：備品が削除済み → 借用者が削除されたユーザ（E00123）→ 新しい履歴がある、の順に先の1つだけ（6章）")
+	void returnedOnEmptyPriority() {
+		LocalDate day = TODAY.minusDays(10);
+		Loan newer = loan(LOAN_ID + 1, TODAY.minusDays(3), TODAY.minusDays(2));
+		assertThat(errorsOf(dto(day, null, null, false, false, true, newer)))
+				.containsExactly(ErrorItem.ofField("returnedOn", "削除された備品の履歴は、返却日を空にできません"));
+		assertThat(errorsOf(dto(day, null, null, false, false, false, newer)))
+				.containsExactly(ErrorItem.ofField("returnedOn", "E00123"));
+		assertThat(errorsOf(dto(day, null, null, false, true, false, newer)))
+				.containsExactly(ErrorItem.ofField("returnedOn", "この履歴より新しい履歴があるため、返却日は空にできません"));
+	}
+
+	@Test
 	@DisplayName("貸出日が今日より後（明日が境界）：lentOn の「貸出日は今日以前の日付を入力してください」。今日は通る")
 	void lentOnFuture() {
 		assertThat(errorsOf(dto(TODAY.plusDays(1), null, null, false, true, false)))
