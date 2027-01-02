@@ -435,6 +435,28 @@ class UserCriteriaTest extends CriteriaTestBase {
 		assertThat(userCriteria.countByRoleId(999_999_999L)).isZero();
 	}
 
+	@Test
+	@DisplayName("markDeleted：削除されていない人だけ、deleted_at・updated_at・updated_by・version を書き換えて 1。削除済み・ないIDは 0 で変えない（G-05）")
+	void markDeleted() {
+		long active = user("山田", "yamada@example.com", null);
+		long other = user("鈴木", "suzuki@example.com", null);
+		long deleted = user("削除済み", "deleted@example.com", NOW);
+
+		assertThat(userCriteria.markDeleted(active, 1L, 4, LATER)).isEqualTo(1);
+		assertThat(userCriteria.markDeleted(deleted, 1L, 4, LATER)).isEqualTo(0);
+		assertThat(userCriteria.markDeleted(999_999_999L, 1L, 4, LATER)).isEqualTo(0);
+
+		assertThat(jdbc.queryForMap(
+				"SELECT name, email, deleted_at, updated_at, updated_by, version FROM users WHERE id = ?", active))
+				.containsEntry("name", "山田").containsEntry("email", "yamada@example.com")
+				.containsEntry("deleted_at", LATER).containsEntry("updated_at", LATER)
+				.containsEntry("updated_by", 1L).containsEntry("version", 4);
+		assertThat(jdbc.queryForMap("SELECT deleted_at, version FROM users WHERE id = ?", other))
+				.containsEntry("deleted_at", null).containsEntry("version", 0);
+		assertThat(jdbc.queryForMap("SELECT deleted_at, version FROM users WHERE id = ?", deleted))
+				.containsEntry("deleted_at", NOW).containsEntry("version", 0);
+	}
+
 	private User newUser(String userCode, String name, String email) {
 		User row = new User();
 		row.setUserCode(userCode);
