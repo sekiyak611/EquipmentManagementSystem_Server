@@ -203,6 +203,22 @@ public class UserCriteria {
 		return userCustomMapper.changePassword(id, expectedHash, passwordHash, sessionValidAfter, now);
 	}
 
+	/**
+	 * 削除されていないユーザを論理削除する（G-05）。version は新しい値を呼ぶ側が渡す。
+	 *
+	 * @return 書き換えた件数（0 なら、呼ぶ側が NotFoundException）
+	 */
+	public int markDeleted(long id, Long updatedBy, int version, LocalDateTime now) {
+		User row = new User();
+		row.setDeletedAt(now);
+		row.setUpdatedAt(now);
+		row.setUpdatedBy(updatedBy);
+		row.setVersion(version);
+		UserExample example = new UserExample();
+		example.createCriteria().andIdEqualTo(id).andDeletedAtIsNull();
+		return userMapper.updateByExampleSelective(row, example);
+	}
+
 	/** 条件に合うユーザの数（G-01）。 */
 	public long countBySearch(UserSearchCondition condition) {
 		return userCustomMapper.countBySearch(condition);

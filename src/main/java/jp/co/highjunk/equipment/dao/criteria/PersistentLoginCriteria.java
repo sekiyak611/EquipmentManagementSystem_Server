@@ -1,5 +1,8 @@
 package jp.co.highjunk.equipment.dao.criteria;
 
+import java.util.Collection;
+import java.util.List;
+
 import org.springframework.stereotype.Component;
 
 import jp.co.highjunk.equipment.dao.entity.PersistentLogin;
@@ -30,6 +33,23 @@ public class PersistentLoginCriteria {
 	/** 番号（series）の行を読む。なければ null。 */
 	public PersistentLogin findBySeries(String series) {
 		return persistentLoginMapper.selectByPrimaryKey(series);
+	}
+
+	/** その人（メールアドレス）の行を読む（消す前に、番号（series）を調べる。G-05）。 */
+	public List<PersistentLogin> listByUsername(String username) {
+		PersistentLoginExample example = new PersistentLoginExample();
+		example.createCriteria().andUsernameEqualTo(username);
+		return persistentLoginMapper.selectByExample(example);
+	}
+
+	/** 番号（series）の行を、まとめて消す（主キーを指定して消す。G-05）。series が空なら、SQL を出さず 0。 */
+	public int deleteBySeriesIn(Collection<String> series) {
+		if (series.isEmpty()) {
+			return 0;
+		}
+		PersistentLoginExample example = new PersistentLoginExample();
+		example.createCriteria().andSeriesIn(List.copyOf(series));
+		return persistentLoginMapper.deleteByExample(example);
 	}
 
 	/** その人（メールアドレス）の行を、すべて消す。 */
