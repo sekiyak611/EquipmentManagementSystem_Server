@@ -35,7 +35,8 @@ class PermissionManagerRemainsCheckTest {
 
 	UserCriteria userCriteria = mock(UserCriteria.class);
 
-	PermissionManagerRemainsCheck check = new PermissionManagerRemainsCheck(rolePermissionCriteria, userCriteria);
+	PermissionManagerRemainsCheck check = new PermissionManagerRemainsCheck(rolePermissionCriteria,
+			new PermissionManagerCounter(rolePermissionCriteria, userCriteria));
 
 	ConstraintValidatorContext context = mock(ConstraintValidatorContext.class);
 

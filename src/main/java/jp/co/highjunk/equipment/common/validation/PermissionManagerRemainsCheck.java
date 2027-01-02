@@ -1,12 +1,9 @@
 package jp.co.highjunk.equipment.common.validation;
 
-import java.util.List;
-
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import jp.co.highjunk.equipment.common.constant.PermissionCode;
 import jp.co.highjunk.equipment.dao.criteria.RolePermissionCriteria;
-import jp.co.highjunk.equipment.dao.criteria.UserCriteria;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -19,7 +16,7 @@ public class PermissionManagerRemainsCheck
 
 	private final RolePermissionCriteria rolePermissionCriteria;
 
-	private final UserCriteria userCriteria;
+	private final PermissionManagerCounter permissionManagerCounter;
 
 	@Override
 	public boolean isValid(PermissionManagerRemains.Target target, ConstraintValidatorContext context) {
@@ -32,11 +29,8 @@ public class PermissionManagerRemainsCheck
 		if (!rolePermissionCriteria.listPermissionCodesByRoleId(target.getId()).contains(manage)) {
 			return true;
 		}
-		List<Long> otherRoleIds = rolePermissionCriteria.listRoleIdsByPermissionCode(manage).stream()
-				.filter(roleId -> !roleId.equals(target.getId()))
-				.toList();
-		// countGroupByRoleId には、人のいる権限だけが出る
-		return userCriteria.countGroupByRoleId().stream()
-				.anyMatch(count -> otherRoleIds.contains(count.getRoleId()));
+		// ほかの「権限を管理する」の権限に、人がいれば残る
+		return permissionManagerCounter.countByRole().keySet().stream()
+				.anyMatch(roleId -> !roleId.equals(target.getId()));
 	}
 }
