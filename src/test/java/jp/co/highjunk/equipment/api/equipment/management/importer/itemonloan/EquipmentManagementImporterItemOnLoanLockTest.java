@@ -60,9 +60,10 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * I-03 今貸出中の情報のCSVを取り込むの同時操作（詳細設計 equipment/management/I-03_貸出中のCSV取り込み.md の8章の①〜⑦。
+ * I-03 今貸出中の情報のCSVを取り込むの同時操作（詳細設計 equipment/management/I-03_貸出中のCSV取り込み.md の8章の①〜⑧。
  * common.md 3.23）。別々のまとまりで動かすため、このテストには @Transactional を付けない。
  * 足した備品（管理番号は「I3L」で始める）と、その貸出は、テストのあとで消す。借用者は、最初からいる「開発 一般」。
+ * ⑧（借用者の削除と同時。障害 ZPOP-497）だけは、テスト用の借用者（メールアドレスは「i3l-borrower」で始める）を足し、あとで消す。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -115,6 +116,7 @@ class EquipmentManagementImporterItemOnLoanLockTest {
 		jdbc.update("DELETE FROM loans WHERE equipment_id IN (SELECT id FROM equipment WHERE management_no LIKE ?)",
 				PREFIX + "%");
 		jdbc.update("DELETE FROM equipment WHERE management_no LIKE ?", PREFIX + "%");
+		jdbc.update("DELETE FROM users WHERE email LIKE 'i3l-borrower%'");
 	}
 
 	// ---------------------------------------------------------------- 途中で失敗したとき
@@ -605,6 +607,82 @@ class EquipmentManagementImporterItemOnLoanLockTest {
 		assertThat(List.of(activeLoans(first), activeLoans(target), activeLoans(last))).containsExactly(1, 1, 1);
 	}
 
+	// ---------------------------------------------------------------- ⑧ 取り込みと借用者の削除（障害 ZPOP-497）
+
+	@Test
+	@DisplayName("⑧ 借用者の削除が先（削除にして、確定する前）：取り込みは借用者の行で待ち、確定のあと 400（この氏名のユーザがいません）。貸出ができない")
+	void importWaitsForBorrowerDeletion() throws Exception {
+		long borrower = borrower("取込 退職者", 1);
+		long id = equipment("I3L-u1");
+		Gate gate = new Gate();
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> deletion = deleteAndHold(executor, borrower, gate);
+
+			Future<Result> importing = executor.submit(() -> importCsvOf("取込 退職者", "I3L-u1"));
+			verify(equipmentCriteria, timeout(5000)).listByIdsForUpdate(any());
+			assertStillWaiting(importing);
+
+			gate.open();
+			deletion.get(10, TimeUnit.SECONDS);
+			assertRejected(importing, 400, "この氏名のユーザがいません");
+		} finally {
+			stop(executor, gate);
+		}
+		assertThat(loans(id)).isZero();
+	}
+
+	@Test
+	@DisplayName("⑧ 同じ氏名の2人の片方が、削除の確定の前：取り込みは待ち、確定のあと、残った1人に取り込む（201）")
+	void importsToTheRemainingUserOfSameName() throws Exception {
+		long removed = borrower("取込 同名", 1);
+		long remaining = borrower("取込 同名", 2);
+		long id = equipment("I3L-u2");
+		Gate gate = new Gate();
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> deletion = deleteAndHold(executor, removed, gate);
+
+			Future<Result> importing = executor.submit(() -> importCsvOf("取込 同名", "I3L-u2"));
+			verify(equipmentCriteria, timeout(5000)).listByIdsForUpdate(any());
+			assertStillWaiting(importing);
+
+			gate.open();
+			deletion.get(10, TimeUnit.SECONDS);
+			assertThat(importing.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(201);
+		} finally {
+			stop(executor, gate);
+		}
+		assertThat(jdbc.queryForObject("SELECT user_id FROM loans WHERE equipment_id = ?", Long.class, id))
+				.isEqualTo(remaining);
+	}
+
+	@Test
+	@DisplayName("⑧ 取り込みが先（借用者の行を押さえて、貸出を足す前）：借用者の削除は待ち、取り込みの確定のあとで進む")
+	void deletionWaitsForImport() throws Exception {
+		long borrower = borrower("取込 退職者", 1);
+		long id = equipment("I3L-u3");
+		Gate gate = new Gate();
+		stopBeforeInsert(gate, 1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<Result> importing = executor.submit(() -> importCsvOf("取込 退職者", "I3L-u3"));
+			gate.awaitReached();
+
+			Future<Long> deletion = executor
+					.submit(() -> transaction.execute(status -> markDeletedAndCountLent(borrower)));
+			assertStillWaiting(deletion);
+
+			gate.open();
+			assertThat(importing.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(201);
+			// 待ったあとの削除する側は、この貸出を数えられる
+			assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+		} finally {
+			stop(executor, gate);
+		}
+		assertThat(activeLoans(id)).isEqualTo(1);
+	}
+
 	// ---------------------------------------------------------------- 道具
 
 	@Getter
@@ -665,6 +743,44 @@ class EquipmentManagementImporterItemOnLoanLockTest {
 				// 後始末
 			}
 		}
+	}
+
+	/** このテストだけの借用者を1人足して、ID を返す（number は、同じテストで2人入れるときの番号） */
+	private long borrower(String name, int number) {
+		String email = "i3l-borrower" + number + "@example.com";
+		jdbc.update("INSERT INTO users (user_code, name, email, role_id, created_at, updated_at) VALUES (?, ?, ?, 2, NOW(), NOW())",
+				"I3L-B" + number, name, email);
+		return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
+	}
+
+	private void markDeleted(long userId) {
+		jdbc.update("UPDATE users SET deleted_at = NOW() WHERE id = ?", userId);
+	}
+
+	/** 削除する側（G-05）と同じ順：ユーザを削除にしてから、その人の貸出中の件数を数える（まとまりの中で呼ぶ） */
+	private long markDeletedAndCountLent(long userId) {
+		markDeleted(userId);
+		return jdbc.queryForObject(
+				"SELECT COUNT(*) FROM loans WHERE user_id = ? AND returned_on IS NULL AND deleted_at IS NULL",
+				Long.class, userId);
+	}
+
+	/** ユーザを削除にして、確定せずに、合図（gate.open）まで待つ。削除にしたあとで返る。 */
+	private Future<?> deleteAndHold(ExecutorService executor, long userId, Gate gate) throws InterruptedException {
+		Future<?> deletion = executor.submit(() -> transaction.executeWithoutResult(status -> {
+			markDeleted(userId);
+			gate.reachedAndWait();
+		}));
+		gate.awaitReached();
+		return deletion;
+	}
+
+	/** 借用者の氏名を指定した CSV（貸出日は10日前）を、総務が取り込む。 */
+	private Result importCsvOf(String borrowerName, String managementNo) throws Exception {
+		String content = "管理番号,借用者,貸出日,返却予定日\r\n" + managementNo + "," + borrowerName + ","
+				+ today().minusDays(10).format(DateTimeFormatter.ISO_LOCAL_DATE) + ",\r\n";
+		return send(SOUMU, multipart("/api/imports/loans").file(new MockMultipartFile("file", "a.csv", "text/csv",
+				content.getBytes(StandardCharsets.UTF_8))));
 	}
 
 	/** number 回目の loans への INSERT の直前で止める（ほかの回は止めない）。 */

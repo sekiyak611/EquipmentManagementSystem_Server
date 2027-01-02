@@ -2,6 +2,7 @@ package jp.co.highjunk.equipment.api.equipment.mine.entry.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import jp.co.highjunk.equipment.api.equipment.mine.entry.item.service.EquipmentMineEntryItemService;
 import jp.co.highjunk.equipment.api.equipment.mine.entry.item.service.EquipmentMineEntryItemServiceInDto;
@@ -28,6 +30,8 @@ import jp.co.highjunk.equipment.api.equipment.mine.update.returnitem.service.Equ
 import jp.co.highjunk.equipment.common.error.BusinessRuleException;
 import jp.co.highjunk.equipment.common.error.ConflictException;
 import jp.co.highjunk.equipment.common.error.ForbiddenException;
+import jp.co.highjunk.equipment.common.error.UnauthorizedException;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.testsupport.EquipmentMineApiTestBase;
 import jp.co.highjunk.equipment.testsupport.EquipmentMineLockTestBase;
 
@@ -37,7 +41,8 @@ import jp.co.highjunk.equipment.testsupport.EquipmentMineLockTestBase;
  * 「待たされている」ことは、B-02 が終わらないこと（1秒）と、そのあとの結果で確かめる。遅い機械でも、動き出す前に
  * 確かめてしまわないよう、先に別の備品で B-02 を1回動かして、温めておく。
  * 2つのまとまりを別々に確定させるので、@Transactional を付けない（EquipmentMineLockTestBase）。
- * 8章の確かめる項目：同じ備品の B-02 と B-02、B-02 と B-03、B-02 と B-04、別々の備品（ID が隣り合う3つ）の B-02・B-03・B-02。
+ * 8章の確かめる項目：同じ備品の B-02 と B-02、B-02 と B-03、B-02 と B-04、別々の備品（ID が隣り合う3つ）の B-02・B-03・B-02、
+ * 借りる人の削除と同時（障害 ZPOP-497）。
  */
 @DisplayName("B-02 備品を借りる：同時に操作されたとき")
 class EquipmentMineEntryItemLockTest extends EquipmentMineLockTestBase {
@@ -52,6 +57,9 @@ class EquipmentMineEntryItemLockTest extends EquipmentMineLockTestBase {
 
 	@Autowired
 	EquipmentMineUpdateItemService confirmService;
+
+	@MockitoSpyBean
+	LoanCriteria loanCriteria;
 
 	@Override
 	protected String prefix() {
@@ -392,6 +400,76 @@ class EquipmentMineEntryItemLockTest extends EquipmentMineLockTestBase {
 		} finally {
 			stop(executor);
 		}
+	}
+
+	// ---------- 借りる人の削除と同時（8章 ⑤。障害 ZPOP-497） ----------
+
+	@Test
+	@DisplayName("借りる人の削除が先（削除にして、確定する前）：B-02 は借りる人の行で待たされ、確定したあとは 401（ログインしてください。）。返却予定日が昨日でも 401 が先。貸出は増えない")
+	void borrowerDeletedFirst() throws Exception {
+		warmUp(ippanId());
+		long borrower = newBorrower();
+		long equipmentId = newEquipment(prefix() + "D1");
+		CountDownLatch deleted = new CountDownLatch(1);
+		CountDownLatch commit = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> deletion = executor.submit(() -> transaction.executeWithoutResult(status -> {
+				markDeleted(borrower);
+				deleted.countDown();
+				await(commit);
+			}));
+			assertThat(deleted.await(10, TimeUnit.SECONDS)).isTrue();
+
+			LocalDate yesterday = LocalDate.now(clock).minusDays(1);
+			Future<?> borrowing = executor.submit(() -> borrowService
+					.entry(new EquipmentMineEntryItemServiceInDto(equipmentId, yesterday, borrower)));
+			assertThatThrownBy(() -> borrowing.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+
+			commit.countDown();
+			deletion.get(10, TimeUnit.SECONDS);
+			assertThatThrownBy(() -> borrowing.get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+					.cause().isInstanceOf(UnauthorizedException.class).hasMessage("ログインしてください。");
+		} finally {
+			commit.countDown();
+			stop(executor);
+		}
+		assertThat(activeLoanCount(equipmentId)).isEqualTo(0);
+		assertThat(equipmentVersion(equipmentId)).isEqualTo(0);
+	}
+
+	@Test
+	@DisplayName("B-02 が先（借りる人の行を押さえて、貸出を足す前）：借りる人の削除は待たされ、B-02 が確定したあとで進む（削除する側が、この貸出を数え漏らさない）")
+	void deletionWaitsForBorrow() throws Exception {
+		warmUp(ippanId());
+		long borrower = newBorrower();
+		long equipmentId = newEquipment(prefix() + "D2");
+		CountDownLatch reached = new CountDownLatch(1);
+		CountDownLatch go = new CountDownLatch(1);
+		doAnswer(invocation -> {
+			reached.countDown();
+			await(go);
+			return invocation.callRealMethod();
+		}).when(loanCriteria).listLentByEquipmentId(equipmentId);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> borrowing = executor.submit(() -> borrowService
+					.entry(new EquipmentMineEntryItemServiceInDto(equipmentId, null, borrower)));
+			assertThat(reached.await(10, TimeUnit.SECONDS)).isTrue();
+
+			Future<Long> deletion = executor
+					.submit(() -> transaction.execute(status -> markDeletedAndCountLent(borrower)));
+			assertThatThrownBy(() -> deletion.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+
+			go.countDown();
+			borrowing.get(10, TimeUnit.SECONDS);
+			// 待ったあとの削除する側は、この貸出を数えられる
+			assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+		} finally {
+			go.countDown();
+			stop(executor);
+		}
+		assertThat(activeLoanCount(equipmentId)).isEqualTo(1);
 	}
 
 	// ---------- 道具 ----------

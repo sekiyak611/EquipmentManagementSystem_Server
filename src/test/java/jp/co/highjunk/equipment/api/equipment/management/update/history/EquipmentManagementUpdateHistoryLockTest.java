@@ -1,6 +1,10 @@
 package jp.co.highjunk.equipment.api.equipment.management.update.history;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -18,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DeadlockLoserDataAccessException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import jp.co.highjunk.equipment.api.equipment.management.delete.item.service.EquipmentManagementDeleteItemService;
 import jp.co.highjunk.equipment.api.equipment.management.delete.item.service.EquipmentManagementDeleteItemServiceInDto;
@@ -34,6 +39,7 @@ import jp.co.highjunk.equipment.common.error.ConflictException;
 import jp.co.highjunk.equipment.common.error.ErrorItem;
 import jp.co.highjunk.equipment.common.error.FieldErrorException;
 import jp.co.highjunk.equipment.common.error.NotFoundException;
+import jp.co.highjunk.equipment.dao.criteria.LoanCriteria;
 import jp.co.highjunk.equipment.testsupport.EquipmentMineLockTestBase;
 
 /**
@@ -45,7 +51,7 @@ import jp.co.highjunk.equipment.testsupport.EquipmentMineLockTestBase;
  * 2つのまとまりを別々に確定させるので、@Transactional を付けない（EquipmentMineLockTestBase）。
  * D-02 と D-03（同じ貸出履歴。両方の順）は EquipmentManagementDeleteHistoryLockTest に書いた（同じ組み合わせを重ねて書かない）。
  * 8章の確かめる項目：同じ貸出履歴の D-02 と D-02・C-08・B-03。同じ備品の D-02 と D-02（別の履歴）・C-07・C-05・備品を押さえる処理。
- * ない貸出履歴の ID の D-02 と C-07。別々の備品。デッドロックにならないこと。
+ * ない貸出履歴の ID の D-02 と C-07。別々の備品。デッドロックにならないこと。借用者の削除と同時（障害 ZPOP-497）。
  */
 @DisplayName("D-02 貸出履歴を直す：同時に操作されたとき")
 class EquipmentManagementUpdateHistoryLockTest extends EquipmentMineLockTestBase {
@@ -68,6 +74,9 @@ class EquipmentManagementUpdateHistoryLockTest extends EquipmentMineLockTestBase
 
 	@Autowired
 	EquipmentManagementDeleteItemService deleteItemService;
+
+	@MockitoSpyBean
+	LoanCriteria loanCriteria;
 
 	@Override
 	protected String prefix() {
@@ -482,6 +491,122 @@ class EquipmentManagementUpdateHistoryLockTest extends EquipmentMineLockTestBase
 		} finally {
 			stop(executor);
 		}
+	}
+
+	// ---------- 借用者の削除と同時（8章。障害 ZPOP-497） ----------
+
+	@Test
+	@DisplayName("借用者の削除が先（削除にして、確定する前）：返却日を空にする D-02（借用者は変えない）は借用者の行で待たされ、確定したあとは 400（returnedOn：E00123）。履歴は変わらない")
+	void reopenWaitsForBorrowerDeletion() throws Exception {
+		warmUp();
+		long borrower = newBorrower();
+		long equipmentId = newEquipment("D2LD1");
+		long loanId = returnedLoan(equipmentId, today().minusDays(10), today().minusDays(5));
+		jdbc.update("UPDATE loans SET user_id = ? WHERE id = ?", borrower, loanId);
+		Holder deletion = new Holder();
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			deletion.start(executor, () -> markDeleted(borrower));
+			Future<?> update = executor.submit(() -> updateService.update(new EquipmentManagementUpdateHistoryServiceInDto(
+					loanId, borrower, today().minusDays(10), null, null, null, 0, soumuId())));
+			assertBlocked(update);
+
+			deletion.release();
+			assertThat(failure(update, FieldErrorException.class).getErrors())
+					.containsExactly(ErrorItem.ofField("returnedOn", "E00123"));
+		} finally {
+			deletion.release();
+			stop(executor);
+		}
+		assertThat(returnedOn(loanId)).isNotNull();
+		assertThat(version(loanId)).isEqualTo(0);
+	}
+
+	@Test
+	@DisplayName("変える先の借用者の削除が先：借用者を変える D-02 は借用者の行で待たされ、確定したあとは 400（userId：借用者を選んでください）。履歴は変わらない")
+	void changeBorrowerWaitsForDeletion() throws Exception {
+		warmUp();
+		long borrower = newBorrower();
+		long equipmentId = newEquipment("D2LD2");
+		long loanId = returnedLoan(equipmentId, today().minusDays(10), today().minusDays(5));
+		Holder deletion = new Holder();
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			deletion.start(executor, () -> markDeleted(borrower));
+			Future<?> update = executor.submit(() -> updateService.update(new EquipmentManagementUpdateHistoryServiceInDto(
+					loanId, borrower, today().minusDays(10), null, today().minusDays(5), null, 0, soumuId())));
+			assertBlocked(update);
+
+			deletion.release();
+			assertThat(failure(update, FieldErrorException.class).getErrors())
+					.containsExactly(ErrorItem.ofField("userId", "借用者を選んでください"));
+		} finally {
+			deletion.release();
+			stop(executor);
+		}
+		assertThat(jdbc.queryForObject("SELECT user_id FROM loans WHERE id = ?", Long.class, loanId)).isEqualTo(ippanId());
+		assertThat(version(loanId)).isEqualTo(0);
+	}
+
+	@Test
+	@DisplayName("変える先の借用者の削除が先：貸出中の履歴の借用者を変える D-02（返却日は空のまま）は待たされ、確定したあとは 400（userId：借用者を選んでください）。借用者は変わらない")
+	void changeBorrowerOfLentLoanWaitsForDeletion() throws Exception {
+		warmUp();
+		long borrower = newBorrower();
+		long loanId = newLoan("D2LD4");
+		Holder deletion = new Holder();
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			deletion.start(executor, () -> markDeleted(borrower));
+			Future<?> update = executor.submit(() -> updateService.update(new EquipmentManagementUpdateHistoryServiceInDto(
+					loanId, borrower, today().minusDays(2), null, null, null, 0, soumuId())));
+			assertBlocked(update);
+
+			deletion.release();
+			assertThat(failure(update, FieldErrorException.class).getErrors())
+					.containsExactly(ErrorItem.ofField("userId", "借用者を選んでください"));
+		} finally {
+			deletion.release();
+			stop(executor);
+		}
+		assertThat(jdbc.queryForObject("SELECT user_id FROM loans WHERE id = ?", Long.class, loanId)).isEqualTo(ippanId());
+		assertThat(version(loanId)).isEqualTo(0);
+	}
+
+	@Test
+	@DisplayName("D-02 が先（返却日を空にする。借用者の行を押さえて、書き換える前）：借用者の削除は待たされ、D-02 が確定したあとで進む（削除する側が、この貸出を数え漏らさない）")
+	void deletionWaitsForReopen() throws Exception {
+		warmUp();
+		long borrower = newBorrower();
+		long equipmentId = newEquipment("D2LD3");
+		long loanId = returnedLoan(equipmentId, today().minusDays(10), today().minusDays(5));
+		jdbc.update("UPDATE loans SET user_id = ? WHERE id = ?", borrower, loanId);
+		CountDownLatch reached = new CountDownLatch(1);
+		CountDownLatch go = new CountDownLatch(1);
+		doAnswer(invocation -> {
+			reached.countDown();
+			await(go);
+			return invocation.callRealMethod();
+		}).when(loanCriteria).updateByIdAndVersion(anyLong(), anyInt(), any());
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> update = executor.submit(() -> updateService.update(new EquipmentManagementUpdateHistoryServiceInDto(
+					loanId, borrower, today().minusDays(10), null, null, null, 0, soumuId())));
+			assertThat(reached.await(10, TimeUnit.SECONDS)).isTrue();
+
+			Future<Long> deletion = executor
+					.submit(() -> transaction.execute(status -> markDeletedAndCountLent(borrower)));
+			assertBlocked(deletion);
+
+			go.countDown();
+			update.get(10, TimeUnit.SECONDS);
+			// 待ったあとの削除する側は、この貸出を数えられる
+			assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+		} finally {
+			go.countDown();
+			stop(executor);
+		}
+		assertThat(activeLoans(equipmentId)).isEqualTo(1);
 	}
 
 	// ここから下は、テストの道具

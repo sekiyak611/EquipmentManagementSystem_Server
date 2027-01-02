@@ -100,6 +100,19 @@ class UserCriteriaTest extends CriteriaTestBase {
 	}
 
 	@Test
+	@DisplayName("listIdsByIdsForShare：渡したIDのうち、削除されていないユーザのIDを、IDの順に返す。削除済み・ないIDは返さない。渡すIDが空なら空（B-02・C-07・I-03・D-02。criteria.md 4.1）")
+	void listIdsByIdsForShare() {
+		long first = user("山田", "yamada@example.com", null);
+		long second = user("鈴木", "suzuki@example.com", null);
+		long deleted = user("削除済み", "deleted@example.com", NOW);
+
+		assertThat(userCriteria.listIdsByIdsForShare(List.of(second, deleted, 999_999_999L, first)))
+				.containsExactly(first, second);
+		assertThat(userCriteria.listIdsByIdsForShare(List.of(deleted))).isEmpty();
+		assertThat(userCriteria.listIdsByIdsForShare(List.of())).isEmpty();
+	}
+
+	@Test
 	@DisplayName("existsByUserCode：同じユーザIDの削除済みの行と、削除されていない行が両方あっても、削除されていない行を見て true（削除したユーザのIDを使い直したあとの状態）")
 	void existsByUserCodeWithReusedCode() {
 		long deleted = user("削除済み", "old@example.com", NOW);
